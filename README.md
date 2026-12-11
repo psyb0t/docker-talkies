@@ -69,12 +69,13 @@ and MCP are Talkies extensions.
 
 ## Models at a glance
 
-- CPU: two Whisper models, Canary-180M-Flash, Nemotron ASR via parakeet.cpp,
+- CPU: two Whisper models, Canary-180M-Flash, two Nemotron ASR models via
+  parakeet.cpp (including Labs Unified for Romanian and 24 other languages),
   four English Sherpa-ONNX Zipformer choices, Vosk small English, two phoneme
   recognizers, and two Kokoro TTS backends.
 - CUDA: the CPU set plus Parakeet-TDT, Canary 1B/Qwen ASR, five Qwen3 TTS
   variants, and Chatterbox Turbo.
-- Live ASR: bundled Nemotron, Sherpa-ONNX, and Vosk are native; bundled Whisper
+- Live ASR: bundled Nemotron 3.5, Sherpa-ONNX, and Vosk are native; bundled Whisper
   is a bounded rolling decoder. Sherpa and Vosk also work through the
   OpenAI-compatible file-transcription endpoint.
 - Phoneme recognition: `wav2vec2-xlsr-53-espeak` and `zipa-ipa` return the IPA
@@ -83,7 +84,7 @@ and MCP are Talkies extensions.
   timestamp options as the other ASR models; see
   [Phoneme recognition](https://psyb0t.github.io/docker-talkies/models/#phoneme-recognition).
 - Per-model concurrency limits cover WebSocket, HTTP, MCP, ASR, and TTS; the
-  bundled Nemotron CPU and CUDA entries admit two requests.
+  bundled Nemotron 3.5 CPU and CUDA entries admit two requests.
   Set `TALKIES_PARALLEL_MODELS` to
   [run different models together](https://psyb0t.github.io/docker-talkies/configuration/).
 - Streaming TTS: Qwen3 returns incremental raw PCM for

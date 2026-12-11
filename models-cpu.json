@@ -26,6 +26,15 @@
       "default_task": "asr",
       "languages": ["auto", "en", "es", "de", "fr", "it", "ar", "ja", "ko", "pt", "ru", "hi", "zh", "vi", "he", "nl", "cs", "da", "pl", "no", "sv", "th", "tr", "bg"]
     },
+    "nemotron-labs-unified-asr-0.6b": {
+      "repo": "mudler/parakeet-cpp-gguf",
+      "revision": "07a08a3a405d20c5434b9a1442f6e6cf571f57ad",
+      "executor": "parakeet_cpp",
+      "download_patterns": ["nemotron-labs-unified-asr-0.6b-q8_0.gguf"],
+      "streaming": false,
+      "default_source_lang": "auto",
+      "languages": ["auto", "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]
+    },
     "sherpa-zipformer-en-left-64": {
       "repo": "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
       "revision": "672fbf1b30579d6585301139bb363f42a0ad4a24",

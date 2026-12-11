@@ -18,6 +18,7 @@ that limits both boot-time downloads and the model surface exposed by the API.
 | `whisper-large-v3-turbo` | `deepdml/faster-whisper-large-v3-turbo-ct2` | `whisper` | yes | yes | bounded rolling decoder |
 | `canary-180m-flash` | `nvidia/canary-180m-flash` | `canary_multitask` | yes | yes | no |
 | `nemotron-3.5-asr-0.6b` | `mudler/parakeet-cpp-gguf` | `parakeet_cpp` | yes | yes | native |
+| `nemotron-labs-unified-asr-0.6b` | `mudler/parakeet-cpp-gguf` | `parakeet_cpp` | yes | yes | no |
 | `parakeet-tdt-0.6b-v3` | `nvidia/parakeet-tdt-0.6b-v3` | `parakeet` | no | yes | no |
 | `canary-1b-flash` | `nvidia/canary-1b-flash` | `canary_multitask` | no | yes | no |
 | `canary-qwen-2.5b` | `nvidia/canary-qwen-2.5b` | `canary_salm` | no | yes | no |
@@ -31,16 +32,24 @@ that limits both boot-time downloads and the model surface exposed by the API.
 
 All ASR slugs use `POST /v1/audio/transcriptions`. A registry may provide the
 default source language, target language, and task; request `language` wins
-over the source-language default. The bundled Nemotron entry uses the
+over the source-language default. The bundled Nemotron 3.5 entry uses the
 `nemotron-3.5-asr-streaming-0.6b-q8_0.gguf` file and defaults its source
 language to `auto`. Its bundled `max_concurrency` is two in both registries.
+Nemotron Labs Unified supports 25 languages and defaults to `auto`. For
+Romanian, send `model=nemotron-labs-unified-asr-0.6b` and `language=ro`
+to `POST /v1/audio/transcriptions`. The current parakeet.cpp build serves
+this checkpoint through file transcription.
+Talkies downloads the Q8_0 GGUF from the pinned registry revision at runtime
+under the [OpenMDW 1.1 model license](https://huggingface.co/nvidia/nemotron-labs-unified-asr-0.6b).
+The model admits one request at a time.
+
 The CPU image executes its parakeet.cpp backend on CPU. The CUDA image installs
 the SHA-256-pinned upstream v0.5.0 CUDA 12 binary bundle for GPU offload and
 keeps the bundle's CUDA libraries isolated from the Python ML stack.
 
 The registry declares English for Canary-180M, English/German/French/Spanish
 for Canary-1B, English for Canary-Qwen, and `auto` plus 23 named language codes
-for Nemotron; the three Canary entries default their source language to
+for Nemotron 3.5; the three Canary entries default their source language to
 English. The Whisper and Parakeet-TDT entries do not pin a registry language.
 `canary-qwen-2.5b` also declares `Qwen/Qwen3-1.7B` as a dependent snapshot.
 
@@ -180,6 +189,7 @@ entry stops the server at startup, even when that slug is not enabled.
 | `executor` | all | Backend that runs the model; default `whisper` |
 | `revision` | all | Branch, tag or commit passed to the snapshot download; pin an immutable commit for reproducible contents |
 | `download_patterns` | all | Non-empty array of file patterns that limits the download, useful when one repository holds several variants |
+| `streaming` | ASR | Set to `false` to restrict an ASR model to file transcription, even when its backend supports WebSocket streaming |
 | `max_concurrency` | all | Integer from 1 to 1024; active inference requests admitted across every API |
 | `dependencies` | all | Extra repositories prefetched into the standard Hugging Face cache, such as `Qwen/Qwen3-1.7B` for `canary-qwen-2.5b` |
 | `default_source_lang` | ASR | Source language used when a request sends no `language` |

@@ -190,8 +190,10 @@ and `server_error` (4500). A rejected bearer token closes the upgrade with
 
 `parakeet`, `canary_multitask`, `canary_salm`, `sherpa_offline_ctc`, and
 `wav2vec2_phoneme` do not implement this protocol and return
-`streaming_not_supported`. Whisper has no native endpoint event. The rolling
-buffer trades more context against extra repeated decoding.
+`streaming_not_supported`. That error also applies to registry entries with
+`streaming: false`, such as `nemotron-labs-unified-asr-0.6b`. Whisper has no
+native endpoint event. Its rolling buffer trades more context against extra
+repeated decoding.
 
 All active connections in one server must use the same model. Clients may share
 that model up to the connection limit, but another model cannot start or load

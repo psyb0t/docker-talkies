@@ -625,6 +625,19 @@ def test_stream_rejects_unknown_model_without_leaking_registry(
     }
 
 
+def test_stream_rejects_model_marked_file_only(streaming_server) -> None:
+    server, backend = streaming_server
+    server.REGISTRY["stream-model"]["streaming"] = False
+
+    with TestClient(server.app) as client:
+        with client.websocket_connect("/v1/audio/transcriptions/stream") as websocket:
+            websocket.send_json(_start_message())
+            error = websocket.receive_json()
+
+    assert error["code"] == "streaming_not_supported"
+    assert backend.sessions == []
+
+
 def test_stream_rejects_oversized_frame(streaming_server) -> None:
     server, backend = streaming_server
     with TestClient(server.app) as client:

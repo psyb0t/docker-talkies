@@ -66,6 +66,23 @@ def test_builtin_vosk_model_is_pinned_and_selectable(registry_name: str) -> None
     }
 
 
+@pytest.mark.parametrize("registry_name", _REGISTRIES)
+def test_builtin_nemotron_labs_unified_has_pinned_weights(
+    registry_name: str,
+) -> None:
+    registry = json.loads((_ROOT / registry_name).read_text())["models"]
+    entry = registry["nemotron-labs-unified-asr-0.6b"]
+
+    assert entry["repo"] == "mudler/parakeet-cpp-gguf"
+    assert entry["revision"] == "07a08a3a405d20c5434b9a1442f6e6cf571f57ad"
+    assert entry["executor"] == "parakeet_cpp"
+    assert entry["download_patterns"] == ["nemotron-labs-unified-asr-0.6b-q8_0.gguf"]
+    assert entry["default_source_lang"] == "auto"
+    assert entry["streaming"] is False
+    assert "ro" in entry["languages"]
+    assert len(set(entry["languages"])) == 26
+
+
 def test_cuda_image_uses_hash_verified_precompiled_parakeet_library() -> None:
     dockerfile = (_ROOT / "Dockerfile.cuda").read_text()
 

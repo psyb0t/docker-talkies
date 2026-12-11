@@ -576,7 +576,9 @@ async def transcribe_stream(websocket: WebSocket) -> None:
             )
             return
         backend = BACKENDS[stream_config.model]
-        if not is_streaming_asr_backend(backend):
+        if not REGISTRY[stream_config.model].get(
+            "streaming", True
+        ) or not is_streaming_asr_backend(backend):
             await _send_stream_error(
                 websocket,
                 "streaming_not_supported",

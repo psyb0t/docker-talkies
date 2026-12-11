@@ -4,6 +4,17 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.20.0. 2026-12-11
+
+Transcribe Romanian and 24 other languages with Nemotron Labs Unified ASR.
+
+### Added
+
+- Select `nemotron-labs-unified-asr-0.6b` for file transcription on CPU or CUDA.
+  Send `language=ro` for Romanian.
+- Set `streaming: false` on a model registry entry to restrict that model to
+  file transcription.
+
 ## v0.19.0. 2026-12-11
 
 Run selected speech models in parallel, download weights on demand, and free

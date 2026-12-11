@@ -159,6 +159,15 @@ def test_load_registry_unknown_executor_raises(monkeypatch, tmp_path):
         cfg.load_registry()
 
 
+def test_load_registry_rejects_non_boolean_streaming(monkeypatch, tmp_path):
+    p = tmp_path / "models.json"
+    p.write_text(json.dumps({"models": {"x": {"repo": "foo/bar", "streaming": "false"}}}))
+    cfg = _reload_config(monkeypatch, p)
+
+    with pytest.raises(ValueError, match="streaming must be a boolean"):
+        cfg.load_registry()
+
+
 def test_load_registry_missing_repo_raises(monkeypatch, tmp_path):
     p = tmp_path / "models.json"
     p.write_text(json.dumps({"models": {"x": {"executor": "whisper"}}}))

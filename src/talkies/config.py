@@ -332,6 +332,10 @@ def load_registry() -> dict[str, dict]:
                 f"{MODELS_FILE}: model {model_id!r} executor={executor!r} "
                 f"must be one of {VALID_EXECUTORS}"
             )
+        if not isinstance(entry.get("streaming", True), bool):
+            raise ValueError(
+                f"{MODELS_FILE}: model {model_id!r} streaming must be a boolean"
+            )
         configured_limit = entry.get("max_concurrency")
         if configured_limit is not None and (
             isinstance(configured_limit, bool)
