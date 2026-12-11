@@ -36,10 +36,18 @@ cached.
 | `TALKIES_LOAD_TIMEOUT` | `300` seconds | Parsed and validated, but the current server does not apply it |
 | `TALKIES_MODEL_MAX_CONCURRENCY` | `1` | Fallback active inference requests per model, 1 to 1024 |
 | `TALKIES_MODEL_CONCURRENCY` | empty | Per-model overrides such as `model-a=2,model-b=1` |
+| `TALKIES_PARALLEL_MODELS` | empty | Comma-separated enabled model slugs that may run and stay loaded together |
 | `TALKIES_MAX_UPLOAD_BYTES` | `104857600` | Cap for multipart transcription uploads, `PUT /v1/files`, and MCP `put_file` and `get_file` |
 | `TALKIES_MAX_DOWNLOAD_BYTES` | `1073741824` | Remote `file_path` download cap |
 | `TALKIES_BLOCK_PRIVATE_DOWNLOADS` | `false` | Block private, loopback, link-local, multicast, and metadata URL targets |
 | `TALKIES_CHATTERBOX_WATERMARK` | `true` | Embed Resemble's PerTh neural watermark in `chatterbox-turbo` output. Set false to emit unmarked audio |
+
+For example, set `TALKIES_PARALLEL_MODELS=nemotron-3.5-asr-0.6b,zipa-ipa`
+to run speech and phoneme recognition together. Include both slugs in
+`TALKIES_ENABLED_MODELS` if you set that allowlist. Unknown, disabled, or
+repeated slugs fail startup. Each model keeps its own concurrency limit and
+idle timeout. Plan RAM or VRAM for all listed models you will use together.
+An empty setting keeps inference exclusive to one model at a time.
 
 ## File-transcription VAD
 

@@ -168,6 +168,15 @@ def _active_request_count(model_id: str | None = None) -> int:
     return _active_requests.get(model_id, 0)
 
 
+def _models_conflict(model_id: str, sibling_id: str) -> bool:
+    if model_id == sibling_id:
+        return False
+    return (
+        model_id not in config.PARALLEL_MODELS
+        or sibling_id not in config.PARALLEL_MODELS
+    )
+
+
 async def _reserve_model(model_id: str, *, streaming: bool = False) -> None:
     async with _model_lock:
         if streaming and _active_stream_count() >= config.STREAM_MAX_CONNECTIONS:
@@ -176,12 +185,10 @@ async def _reserve_model(model_id: str, *, streaming: bool = False) -> None:
                 "stream connection limit reached",
                 429,
             )
-        active_siblings = [
-            sibling_id
+        if any(
+            count > 0 and _models_conflict(model_id, sibling_id)
             for sibling_id, count in _active_requests.items()
-            if sibling_id != model_id and count > 0
-        ]
-        if active_siblings:
+        ):
             raise ModelAdmissionError(
                 "model_busy",
                 "another model has active inference requests",
@@ -197,7 +204,7 @@ async def _reserve_model(model_id: str, *, streaming: bool = False) -> None:
         siblings = [
             backend
             for sibling_id, backend in BACKENDS.items()
-            if sibling_id != model_id
+            if _models_conflict(model_id, sibling_id)
             and (backend.loaded() or isinstance(backend, WorkerBackend))
         ]
         if siblings:

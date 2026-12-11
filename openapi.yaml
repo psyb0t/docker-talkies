@@ -4,7 +4,7 @@ info:
   description: "OpenAI-compatible speech wrapper \u2014 /v1/audio/transcriptions over\
     \ Whisper / Parakeet / Canary ASR + /v1/audio/speech over Kokoro TTS. Lazy-loads\
     \ models on first request, idle-unloads after TALKIES_MODEL_TTL."
-  version: 0.18.0
+  version: 0.19.0
 paths:
   /healthz:
     get:

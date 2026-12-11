@@ -12,8 +12,8 @@ seo:
 Talkies is a self-hosted speech service in one Docker image. It puts open ASR
 and TTS models (Whisper, Parakeet, Canary, Nemotron, Sherpa-ONNX, Vosk, two
 phoneme recognizers, Kokoro, Qwen3-TTS and Chatterbox Turbo) behind one HTTP
-server, loads them on first use, and keeps one model family in memory at a
-time.
+server and loads them on first use. By default, one model runs at a time.
+Set `TALKIES_PARALLEL_MODELS` to let selected models run together.
 
 | Route | What it does |
 |---|---|

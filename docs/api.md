@@ -143,8 +143,9 @@ follow the data-retention guidance in [Operations](operations.md#remote-files-an
 Any active inference request pins its model: HTTP or MCP transcription,
 speech, or a live ASR stream. `DELETE /api/ps/{model_id}` returns HTTP 409
 while the target model has active requests, and `POST /v1/unload` returns 409
-while any model has them. A request that needs a different model also gets
-409 until the pin is released.
+while any model has them. Requests for a different model get 409 until
+the pin is released unless both models are listed in
+`TALKIES_PARALLEL_MODELS`.
 
 ## Errors
 
@@ -156,7 +157,7 @@ field errors for 422.
 | 400 | Both or neither of `file` and `file_path`; a TTS slug on the transcription route or an ASR slug on the speech route; audio ffmpeg cannot decode; `diarization` on audio that is not 2-channel; an invalid staged path or a refused URL download; an unknown voice, an unsupported `response_format`, or empty `input`; a backend rejecting the request, such as a Chatterbox reference clip of 5 seconds or less |
 | 401 | `TALKIES_AUTH_TOKEN` is set and the bearer token is missing or wrong |
 | 404 | Unknown model slug; a staged `file_path` or `/v1/files/{path}` that does not exist |
-| 409 | Another model has active inference requests, or an unload targets a model in use |
+| 409 | An incompatible model has active inference requests, or an unload targets a model in use |
 | 413 | An upload larger than `TALKIES_MAX_UPLOAD_BYTES` |
 | 422 | A request body that fails field validation, such as `speed` outside 0.25 to 4.0 |
 | 429 | The model's `max_concurrency` is reached |

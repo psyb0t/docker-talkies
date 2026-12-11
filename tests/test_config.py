@@ -25,6 +25,7 @@ def _reload_config(monkeypatch, models_path: Path, **env: str):
         "TALKIES_PRELOAD",
         "TALKIES_MODEL_MAX_CONCURRENCY",
         "TALKIES_MODEL_CONCURRENCY",
+        "TALKIES_PARALLEL_MODELS",
         "TALKIES_STREAM_MAX_CONNECTIONS",
         "TALKIES_STREAM_MAX_FRAME_BYTES",
         "TALKIES_STREAM_MAX_BUFFER_SECONDS",
@@ -164,6 +165,48 @@ def test_load_registry_missing_repo_raises(monkeypatch, tmp_path):
     cfg = _reload_config(monkeypatch, p)
     with pytest.raises(ValueError, match="missing 'repo'"):
         cfg.load_registry()
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, set()),
+        ({"TALKIES_PARALLEL_MODELS": " "}, set()),
+        ({"TALKIES_PARALLEL_MODELS": "whisper-tiny"}, {"whisper-tiny"}),
+        (
+            {"TALKIES_PARALLEL_MODELS": " whisper-tiny , canary-tiny "},
+            {"whisper-tiny", "canary-tiny"},
+        ),
+    ],
+)
+def test_parallel_models_accepts_enabled_slugs(
+    monkeypatch, fake_registry: Path, env: dict[str, str], expected: set[str]
+) -> None:
+    config = _reload_config(monkeypatch, fake_registry, **env)
+
+    assert expected <= config.load_registry().keys()
+    assert config.PARALLEL_MODELS == expected
+
+
+@pytest.mark.parametrize(
+    ("models", "enabled", "error"),
+    [
+        ("whisper-tiny,whisper-tiny", "", "repeated model slugs"),
+        ("whisper-tiny,missing", "", "unknown or disabled.*missing"),
+        ("canary-tiny", "whisper-tiny", "unknown or disabled.*canary-tiny"),
+    ],
+)
+def test_parallel_models_rejects_bad_slugs(
+    monkeypatch, fake_registry: Path, models: str, enabled: str, error: str
+) -> None:
+    with pytest.raises(ValueError, match=f"TALKIES_PARALLEL_MODELS.*{error}"):
+        config = _reload_config(
+            monkeypatch,
+            fake_registry,
+            TALKIES_PARALLEL_MODELS=models,
+            TALKIES_ENABLED_MODELS=enabled,
+        )
+        config.load_registry()
 
 
 def test_model_concurrency_uses_fallback_registry_and_override_precedence(

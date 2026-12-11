@@ -370,6 +370,77 @@ def test_model_admission_blocks_sibling_without_eviction(streaming_server) -> No
         server.REGISTRY.pop("sibling", None)
 
 
+def test_parallel_models_share_residency_and_keep_admission_limits(
+    streaming_server,
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    server, primary = streaming_server
+    peer = _FakeBackend()
+    other = _FakeBackend()
+    for model, backend in (("peer", peer), ("other", other)):
+        server.BACKENDS[model] = backend
+        server.REGISTRY[model] = {
+            "repo": backend.repo,
+            "executor": "vosk",
+            "max_concurrency": 1,
+        }
+    monkeypatch.setattr(
+        server.config, "PARALLEL_MODELS", frozenset({"stream-model", "peer"})
+    )
+    monkeypatch.setattr(server, "_wav_duration_seconds", lambda path: None)
+    normalized_wav = tmp_path / "normalized.wav"
+    normalized_wav.write_bytes(b"test audio")
+    monkeypatch.setattr(
+        server, "to_wav_16k_mono", lambda raw, original_name: str(normalized_wav)
+    )
+
+    with TestClient(server.app) as client:
+        with client.websocket_connect("/v1/audio/transcriptions/stream") as websocket:
+            websocket.send_json(_start_message())
+            assert websocket.receive_json()["type"] == "ready"
+            response = client.post(
+                "/v1/audio/transcriptions",
+                data={"model": "peer"},
+                files={"file": ("audio.wav", b"audio", "audio/wav")},
+            )
+            assert response.status_code == 200
+            assert response.json() == {"text": "file transcript"}
+            assert primary.unload_count == 0
+            assert peer.unload_count == 0
+            assert other.unload_count == 1
+
+            for model, status, detail in (
+                ("other", 409, "another model has active inference requests"),
+                ("stream-model", 429, "model concurrency limit reached (1)"),
+            ):
+                response = client.post(
+                    "/v1/audio/transcriptions",
+                    data={"model": model},
+                    files={"file": ("audio.wav", b"audio", "audio/wav")},
+                )
+                assert response.status_code == status
+                assert response.json() == {"detail": detail}
+            assert client.post("/v1/unload").status_code == 409
+            websocket.send_json({"type": "end"})
+            assert websocket.receive_json()["type"] == "final"
+            assert websocket.receive_json()["type"] == "stats"
+
+        assert client.delete("/api/ps/peer").status_code == 200
+        assert primary.unload_count == 0
+        assert peer.unload_count == 1
+
+        response = client.post(
+            "/v1/audio/transcriptions",
+            data={"model": "other"},
+            files={"file": ("audio.wav", b"audio", "audio/wav")},
+        )
+        assert response.status_code == 200
+        assert response.json() == {"text": "file transcript"}
+        assert primary.unload_count == 1
+        assert peer.unload_count == 1
+
+
 def test_http_transcription_returns_429_at_model_capacity(
     streaming_server,
 ) -> None:

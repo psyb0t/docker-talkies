@@ -43,17 +43,19 @@ requests, and configured concurrency;
 `TALKIES_MODEL_TTL=0` disables automatic idle eviction. `TALKIES_PRELOAD`
 attempts configured models during startup; preload failures are logged.
 
-Every successful sibling replacement, manual unload, unload-all operation, and
-idle eviction drops backend references and drains initialized Torch CUDA
-caches and IPC allocations before another model loads. Native backends release
-their own device buffers in `unload()`. The process keeps the CUDA driver
-context itself available for later requests, but unloaded model weights and
-allocator caches are not intentionally retained.
+Eviction and manual unload stop each affected worker, releasing the model's
+RAM, VRAM, and CUDA context. Talkies starts a fresh worker on the next request
+for that model. Downloaded weights stay on disk.
 
-Any active inference request pins its model. While pinned, requests that need a
-different model and unload endpoints receive HTTP 409. The pin releases on
+Any active inference request pins its model. An incompatible request or an
+attempt to unload the pinned model returns HTTP 409. The pin releases on
 completion, stream exhaustion, end, cancel, disconnect, timeout, or error.
 Per-model limits reject excess work with HTTP 429 instead of queueing it.
+
+List compatible models in `TALKIES_PARALLEL_MODELS` to run them together in
+one instance. Each uses its own worker, so size RAM or VRAM for the combined
+load, and account for CPU contention when setting per-model limits. Once the
+listed models are idle, an unlisted request can evict them and run alone.
 
 ## Logs and runtime
 

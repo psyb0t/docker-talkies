@@ -68,17 +68,18 @@ each registry executor to its backend.
 An ASR backend has `transcribe`; a TTS backend has `synthesize` and `voices`;
 a live-ASR backend also has `start_stream`.
 
-Backends load on their first request. Before loading a requested model, Talkies
-unloads loaded sibling models. The idle sweeper unloads unused backends after
-`TALKIES_MODEL_TTL` unless it is zero. This keeps one process usable on limited
-memory, but clients should expect a cold-load delay after eviction.
+Backends load on their first request. Models listed in
+`TALKIES_PARALLEL_MODELS` can stay loaded together. Before admitting work,
+Talkies evicts idle workers that cannot run with the requested model. The idle
+sweeper unloads unused backends after `TALKIES_MODEL_TTL` unless it is zero.
+Evicted models load again on demand.
 
 One admission controller counts active inference by model across HTTP ASR, MCP
-ASR, live WebSocket ASR, buffered TTS, and streaming TTS. It unloads siblings
-before the first admitted request, refuses conflicting model operations with
-HTTP 409, and rejects work above `max_concurrency` with HTTP 429. Reservations
-release in every normal, cancellation, disconnect, iterator-close, and error
-path. The independent global WebSocket cap is applied to live ASR as well.
+ASR, live WebSocket ASR, buffered TTS, and streaming TTS. It refuses incompatible
+requests with HTTP 409 while a conflicting model is active and rejects work
+above `max_concurrency` with HTTP 429. Reservations release in every normal,
+cancellation, disconnect, iterator-close, and error path. The independent global
+WebSocket cap applies to live ASR as well.
 
 ## Data boundaries
 

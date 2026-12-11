@@ -84,6 +84,8 @@ and MCP are Talkies extensions.
   [Phoneme recognition](https://psyb0t.github.io/docker-talkies/models/#phoneme-recognition).
 - Per-model concurrency limits cover WebSocket, HTTP, MCP, ASR, and TTS; the
   bundled Nemotron CPU and CUDA entries admit two requests.
+  Set `TALKIES_PARALLEL_MODELS` to
+  [run different models together](https://psyb0t.github.io/docker-talkies/configuration/).
 - Streaming TTS: Qwen3 returns incremental raw PCM for
   `response_format="pcm"`; other TTS formats and Kokoro are buffered.
 - Expressive TTS: Chatterbox Turbo (English) takes 19 inline tags such as

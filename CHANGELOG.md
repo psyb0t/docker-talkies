@@ -4,13 +4,25 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
-## [Unreleased]
+## v0.19.0. 2026-12-11
 
-- Add `TALKIES_MODEL_DOWNLOAD=on-demand` to fetch missing weights on the first request. Startup downloads remain the default.
+Run selected speech models in parallel, download weights on demand, and free
+model memory on unload.
 
-- Add `POST /v1/unload` and release model memory and CUDA contexts by stopping speech workers. Keep `POST /unload` as an alias.
+### Added
 
-- Document every REST operation and add example requests and field descriptions for speech synthesis and transcription.
+- Set `TALKIES_PARALLEL_MODELS` to run selected models side by side in one
+  instance. Leave it empty to run one model at a time.
+- Set `TALKIES_MODEL_DOWNLOAD=on-demand` to fetch missing weights on first use.
+  Startup downloads remain the default.
+- Use `POST /v1/unload` to stop all loaded model workers and free their memory
+  and CUDA contexts. `POST /unload` remains available as an alias, and
+  `DELETE /api/ps/{model_id}` unloads one model.
+
+### Changed
+
+- Added REST request examples, documented request fields, and updated the
+  setup guides with common speech and audio tasks.
 
 ## v0.18.0. 2026-11-26
 

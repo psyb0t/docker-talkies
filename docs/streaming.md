@@ -124,6 +124,8 @@ Each stream consumes one slot from the model's shared `max_concurrency` limit
 and from the independent server-wide `TALKIES_STREAM_MAX_CONNECTIONS` limit.
 The same per-model pool also counts HTTP ASR, MCP ASR, and TTS requests. A full
 model rejects a new stream with `connection_limit`; it does not queue it.
+An active stream can share the server with work on a different model when
+both slugs are in `TALKIES_PARALLEL_MODELS`.
 
 ### Events
 

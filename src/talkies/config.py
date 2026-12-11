@@ -224,6 +224,11 @@ CHATTERBOX_WATERMARK: bool = _CHATTERBOX_WATERMARK_RAW in ("", "true", "1", "yes
 
 PRELOAD: list[str] = _list_env("TALKIES_PRELOAD")
 ENABLED_MODELS: list[str] = _list_env("TALKIES_ENABLED_MODELS")
+_PARALLEL_MODELS_ENV = "TALKIES_PARALLEL_MODELS"
+_parallel_model_ids = _list_env(_PARALLEL_MODELS_ENV)
+PARALLEL_MODELS: frozenset[str] = frozenset(_parallel_model_ids)
+if len(PARALLEL_MODELS) != len(_parallel_model_ids):
+    raise ValueError(f"{_PARALLEL_MODELS_ENV} contains repeated model slugs")
 MODEL_DOWNLOAD = os.environ.get("TALKIES_MODEL_DOWNLOAD") or "startup"
 if MODEL_DOWNLOAD not in {"startup", "on-demand"}:
     raise ValueError("TALKIES_MODEL_DOWNLOAD must be startup or on-demand")
@@ -346,6 +351,12 @@ def load_registry() -> dict[str, dict]:
                 f"available in {MODELS_FILE}: {sorted(models)}"
             )
         models = {s: models[s] for s in ENABLED_MODELS}
+    missing_parallel_models = PARALLEL_MODELS.difference(models)
+    if missing_parallel_models:
+        raise ValueError(
+            f"{_PARALLEL_MODELS_ENV} references unknown or disabled "
+            f"model slugs {sorted(missing_parallel_models)}"
+        )
     overrides = _model_concurrency_overrides(set(models))
     normalized: dict[str, dict] = {}
     for model_id, entry in models.items():
