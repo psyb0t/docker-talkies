@@ -4,6 +4,18 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.22.0. 2026-12-15
+
+Clone a custom voice and direct its delivery with VoxCPM2.
+
+### Added
+
+- Enable `voxcpm2` on CUDA and describe the delivery in `instructions`.
+
+### Fixed
+
+- Restore the IndexTTS 2.5 and ZONOS3 Mini rows in the bundled TTS model table.
+
 ## v0.21.0. 2026-12-15
 
 Clone a voice with separate delivery controls using IndexTTS 2.5 or ZONOS3 Mini.

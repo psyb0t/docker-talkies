@@ -266,6 +266,7 @@ VALID_EXECUTORS = (
     "chatterbox",
     "index_tts",
     "zonos3",
+    "voxcpm",
     "wav2vec2_phoneme",
 )
 

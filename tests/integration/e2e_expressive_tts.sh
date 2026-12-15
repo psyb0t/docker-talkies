@@ -8,11 +8,12 @@ source "$test_directory/harness.sh"
 
 readonly INDEX_MODEL=index-tts-2.5
 readonly ZONOS_MODEL=zonos3-mini
+readonly VOXCPM_MODEL=voxcpm2
 readonly REFERENCE="$BASHPID-expressive-reference"
 readonly EMOTION="$BASHPID-expressive-emotion"
 readonly MAX_REQUEST_SECONDS=310
 
-harness_start "$INDEX_MODEL,$ZONOS_MODEL"
+harness_start "$INDEX_MODEL,$ZONOS_MODEL,$VOXCPM_MODEL"
 audio_directory="$(mktemp -d "$HARNESS_CACHE_DIR/expressive-audio.XXXXXXXX")"
 cleanup() {
     local status=$?
@@ -59,4 +60,11 @@ test_zonos_uses_steering() {
     generate "$payload"
 }
 
-harness_run_tests test_index_uses_emotion_reference test_zonos_uses_steering
+test_voxcpm_uses_instructions() {
+    local payload
+    payload="$(jq -n --arg model "$VOXCPM_MODEL" --arg voice "$REFERENCE" \
+        '{model:$model,voice:$voice,instructions:"Quiet, tense whisper.",input:"The quiet library opens at nine.",response_format:"wav"}')"
+    generate "$payload"
+}
+
+harness_run_tests test_index_uses_emotion_reference test_zonos_uses_steering test_voxcpm_uses_instructions

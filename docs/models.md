@@ -115,9 +115,9 @@ in the image.
 | `qwen3-tts-1.7b-custom` | `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` | `qwen3_tts` (`custom_voice`) | no | yes | `Vivian` |
 | `qwen3-tts-1.7b-design` | `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` | `qwen3_tts` (`voice_design`) | no | yes | `design` |
 | `chatterbox-turbo` | `ResembleAI/chatterbox-turbo` | `chatterbox` | no | yes | `builtin` |
-
 | `index-tts-2.5` | `IndexTeam/IndexTTS-2.5` | `index_tts` | no | opt-in | First custom voice |
 | `zonos3-mini` | `Zyphra/ZONOS3-Mini` | `zonos3` | no | opt-in | First custom voice |
+| `voxcpm2` | `openbmb/VoxCPM2` | `voxcpm` | no | opt-in | First custom voice |
 
 `GET /v1/audio/voices` is the source of truth for a model's valid voices.
 Qwen3 `base` voices are `.wav` files below `/opt/talkies/qwen3-voices` or
@@ -168,10 +168,10 @@ reads.
 
 ### Expressive cloning
 
-Add `index-tts-2.5` or `zonos3-mini` to `TALKIES_ENABLED_MODELS` alongside
-the other model slugs you use. For example, an isolated CUDA instance can use
-`TALKIES_ENABLED_MODELS=index-tts-2.5,zonos3-mini`. Omit either slug to disable
-its downloads and API access. Both use a custom voice WAV under
+Add `index-tts-2.5`, `zonos3-mini`, or `voxcpm2` to `TALKIES_ENABLED_MODELS`
+alongside the other model slugs you use. For example, an isolated CUDA
+instance can use `TALKIES_ENABLED_MODELS=voxcpm2`. Leaving a slug out skips
+its download and disables API access. All three use a custom voice WAV under
 `/data/custom-voices/`. Use the name from `GET /v1/audio/voices` without
 the extension. Each reference can be up to 16 MiB. A transcript is optional
 because these backends read the audio directly.
@@ -190,8 +190,19 @@ to 8. Start with small values. For example, send
 `"voice_controls": {"scared": 4, "whisper": 2}` for a hushed line.
 [Model and demos](https://huggingface.co/blog/Zyphra/zonos3-mini).
 
-Both models buffer the result and release their GPU allocations when the
-synthesis process exits. Each request accepts up to 4,000 text characters.
+VoxCPM2 produces buffered 48 kHz mono audio. Send the spoken words in
+`input` and describe the delivery in `instructions`. Talkies turns these into
+VoxCPM2's native `(style description)spoken text` prompt. Use a short description
+of the delivery, such as `quiet, tense whisper; slow and deliberate`. For a
+comparison, keep the same reference WAV and spoken text and change only the
+description. It uses no transcript, inline square-bracket tags, or separate
+emotion WAV. Use words such as `slow and deliberate` for pacing. The numeric
+`speed` field has no effect on VoxCPM2.
+[Upstream prompting guide](https://github.com/OpenBMB/VoxCPM#-controllable-voice-cloning).
+
+IndexTTS and ZONOS3 release VRAM after synthesis. VoxCPM2 stays warm until
+unloaded or evicted. All three buffer the result and accept up to 4,000 spoken
+text characters per request.
 See [Speech](api.md#speech) for fields and output formats.
 
 ## Use a custom registry
@@ -218,7 +229,7 @@ entry stops the server at startup, even when that slug is not enabled.
 | Field | Used by | Meaning |
 |---|---|---|
 | `repo` | all | Hugging Face repository to download; required |
-| `executor` | all | Backend that runs the model; default `whisper`. Expressive cloning backends are `index_tts` and `zonos3`. |
+| `executor` | all | Backend that runs the model; default `whisper`. Expressive cloning backends are `index_tts`, `zonos3`, and `voxcpm`. |
 | `revision` | all | Branch, tag or commit passed to the snapshot download; pin an immutable commit for reproducible contents |
 | `download_patterns` | all | Non-empty array of file patterns that limits the download, useful when one repository holds several variants |
 | `opt_in` | all | Set to `true` to require explicit selection in `TALKIES_ENABLED_MODELS` |

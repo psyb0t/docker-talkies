@@ -129,6 +129,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         --only-binary=:all: \
         -r requirements-chatterbox.txt
 
+# The CUDA stack already provides VoxCPM inference dependencies. Keep the
+# wheel's UI, training, normalization and denoising extras out of the image.
+ADD --checksum=sha256:24da58a30d094a9e9a7ead450ae9cffda0d31eaeba620b61ad99179dd87e486b https://files.pythonhosted.org/packages/f5/50/76e912427684f7e71d443d9542802ad33df8764ef3bba954b96feeab41ba/voxcpm-2.0.3-py3-none-any.whl /tmp/voxcpm-2.0.3-py3-none-any.whl
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /opt/venv/bin/python --no-deps \
+        /tmp/voxcpm-2.0.3-py3-none-any.whl \
+    && /opt/venv/bin/python -c 'from voxcpm import VoxCPM' \
+    && rm /tmp/voxcpm-2.0.3-py3-none-any.whl
+
 # Fail the BUILD if the chatterbox dependency wiring is broken, instead of the
 # user's first synthesis request. resemble-perth imports pkg_resources at module
 # load; upstream catches the ImportError and sets PerthImplicitWatermarker to

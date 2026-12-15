@@ -47,6 +47,9 @@ Eviction and manual unload stop each affected worker, releasing the model's
 RAM, VRAM, and CUDA context. Talkies starts a fresh worker on the next request
 for that model. Downloaded weights stay on disk.
 
+Allow 16 GiB of container RAM when running VoxCPM2 on CUDA. Weight loading
+can exceed 10 GiB of host RAM even when inference fits on the GPU.
+
 Any active inference request pins its model. An incompatible request or an
 attempt to unload the pinned model returns HTTP 409. The pin releases on
 completion, stream exhaustion, end, cancel, disconnect, timeout, or error.

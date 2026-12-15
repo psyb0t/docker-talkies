@@ -55,7 +55,38 @@ _CUDA_VISIBLE_DEVICES = "CUDA_VISIBLE_DEVICES"
 _FIRST_VISIBLE_CUDA = "cuda:0"
 
 
-class ReferenceTTSBackend:
+class CustomReferenceVoices:
+    model_id: str
+
+    def _catalog(self) -> dict[str, Path]:
+        root = config.CUSTOM_VOICES_DIR.resolve()
+        voices = {}
+        for path in root.rglob("*.wav"):
+            relative = path.relative_to(root)
+            if any(part.startswith(".") for part in relative.parts):
+                continue
+            try:
+                resolved = path.resolve(strict=True)
+                if resolved.is_relative_to(root) and resolved.is_file():
+                    voices[relative.with_suffix("").as_posix()] = resolved
+            except (OSError, RuntimeError):
+                continue
+        return voices
+
+    def voices(self) -> list[str]:
+        return sorted(self._catalog())
+
+    def voice_origins(self) -> dict[str, str]:
+        return dict.fromkeys(self.voices(), "custom")
+
+    def default_voice(self) -> str:
+        voices = self.voices()
+        if not voices:
+            raise RuntimeError(f"add a custom .wav to use {self.model_id}")
+        return voices[0]
+
+
+class ReferenceTTSBackend(CustomReferenceVoices):
     """Run synthesis in a short-lived process that releases VRAM on exit."""
 
     def __init__(
@@ -89,33 +120,6 @@ class ReferenceTTSBackend:
 
     async def unload(self) -> None:
         return None
-
-    def _catalog(self) -> dict[str, Path]:
-        root = config.CUSTOM_VOICES_DIR.resolve()
-        voices = {}
-        for path in root.rglob("*.wav"):
-            relative = path.relative_to(root)
-            if any(part.startswith(".") for part in relative.parts):
-                continue
-            try:
-                resolved = path.resolve(strict=True)
-                if resolved.is_relative_to(root) and resolved.is_file():
-                    voices[relative.with_suffix("").as_posix()] = resolved
-            except (OSError, RuntimeError):
-                continue
-        return voices
-
-    def voices(self) -> list[str]:
-        return sorted(self._catalog())
-
-    def voice_origins(self) -> dict[str, str]:
-        return dict.fromkeys(self.voices(), "custom")
-
-    def default_voice(self) -> str:
-        voices = self.voices()
-        if not voices:
-            raise RuntimeError(f"add a custom .wav to use {self.model_id}")
-        return voices[0]
 
     async def synthesize(
         self,

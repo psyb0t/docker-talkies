@@ -18,6 +18,7 @@ HTTP endpoints; live recognition uses WebSocket, and agents get MCP tools.
 - [Models at a glance](#models-at-a-glance)
   - [Reading phonemes](#reading-phonemes)
   - [Prompting Chatterbox with emotion](#prompting-chatterbox-with-emotion)
+  - [Prompting VoxCPM2 with emotion](#prompting-voxcpm2-with-emotion)
 - [Documentation](#documentation)
 - [Agent integrations](#agent-integrations)
 - [Security in one minute](#security-in-one-minute)
@@ -75,7 +76,8 @@ and MCP are Talkies extensions.
   recognizers, and two Kokoro TTS backends.
 - CUDA: the CPU set plus Parakeet-TDT, Canary 1B/Qwen ASR, five Qwen3 TTS
   variants, and Chatterbox Turbo. Opt in to IndexTTS 2.5 for a separate
-  emotion recording or ZONOS3 Mini for steerable multilingual cloning.
+  emotion recording, ZONOS3 Mini for numeric steering, or VoxCPM2 for voice
+  cloning with plain-English delivery directions.
   See [Models](https://psyb0t.github.io/docker-talkies/models/#expressive-cloning).
 - Live ASR: bundled Nemotron 3.5, Sherpa-ONNX, and Vosk are native; bundled Whisper
   is a bounded rolling decoder. Sherpa and Vosk also work through the
@@ -118,6 +120,12 @@ curl -s http://127.0.0.1:8000/v1/audio/transcriptions \
 
 Add `-F "response_format=verbose_json"` to get each phone as a `words` entry
 with `start` and `end` in seconds.
+
+### Prompting VoxCPM2 with emotion
+
+Enable `voxcpm2` on CUDA, select a custom voice WAV, and describe delivery in
+`instructions` while keeping the spoken words in `input`. See the
+[VoxCPM2 request example](https://psyb0t.github.io/docker-talkies/api/#speech).
 
 ### Prompting Chatterbox with emotion
 

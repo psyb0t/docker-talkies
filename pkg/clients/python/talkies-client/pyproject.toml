@@ -1,6 +1,6 @@
 [project]
 name = "talkies-client"
-version = "0.21.0"
+version = "0.22.0"
 description = "A client library for accessing talkies"
 authors = []
 requires-python = "~=3.9"

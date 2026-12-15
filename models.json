@@ -27,6 +27,18 @@
         "gguf/spk-encoder.gguf", "gguf/steer.gguf"
       ]
     },
+    "voxcpm2": {
+      "repo": "openbmb/VoxCPM2",
+      "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+      "executor": "voxcpm",
+      "modality": "tts",
+      "opt_in": true,
+      "max_concurrency": 1,
+      "download_patterns": [
+        "config.json", "model.safetensors", "audiovae.pth",
+        "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"
+      ]
+    },
     "whisper-large-v3": {
       "repo": "Systran/faster-whisper-large-v3",
       "executor": "whisper"

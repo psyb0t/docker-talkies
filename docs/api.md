@@ -88,7 +88,7 @@ for Qwen3 with `response_format: "pcm"`, an incremental raw PCM response.
 | `voice` | no | model default | Must exist in that model's voice catalog |
 | `response_format` | no | `mp3` | `mp3`, `opus`, `aac`, `flac`, `wav`, or `pcm` |
 | `speed` | no | `1.0` | 0.25 to 4.0; backend support varies |
-| `instructions` | no | none | Qwen3 mode-specific instruction or IndexTTS emotion description. For IndexTTS, use up to 512 characters and omit `emotion_voice`. |
+| `instructions` | no | none | Delivery direction for VoxCPM2, supported Qwen3 modes, or IndexTTS. VoxCPM2 and IndexTTS accept up to 512 characters. For IndexTTS, choose either `instructions` or `emotion_voice`. |
 | `emotion_voice` | no | none | IndexTTS custom voice ID for a separate emotion reference WAV |
 | `voice_controls` | no | none | ZONOS3 Mini delivery controls, e.g. `{"happy": 3, "pace": 1}`. See [model details](models.md#expressive-cloning). |
 | `language` | no | model default | Qwen3 language label or IndexTTS language code (`en`, `zh`, `ja`, `es`, `ar`) |
@@ -110,6 +110,19 @@ curl -s http://127.0.0.1:8000/v1/audio/speech \
 Qwen3 PCM are generated as a complete response. Qwen3 PCM sends
 `Content-Type: application/octet-stream` and `X-Sample-Rate: 24000`; see
 [Qwen3 streaming TTS](streaming.md#qwen3-pcm-over-http).
+
+For an enabled VoxCPM2 model, use a custom voice WAV and separate the delivery
+from the words being spoken:
+
+```json
+{
+  "model": "voxcpm2",
+  "voice": "narrator",
+  "input": "Leave the light on. I heard something outside.",
+  "instructions": "Quiet, tense whisper. Slow and deliberate.",
+  "response_format": "wav"
+}
+```
 
 ## File staging
 

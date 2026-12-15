@@ -27,6 +27,10 @@ unsets it while fetching selected snapshots, then starts the application. The
 CUDA image also sets `HF_HOME=/data/hf`, where registry `dependencies` are
 cached.
 
+For expressive voice cloning, add `index-tts-2.5`, `zonos3-mini`, or
+`voxcpm2` to the CUDA model allowlist alongside any other models you need.
+See [TTS models](models.md#bundled-tts-models) for their input options.
+
 ## Lifecycle and file limits
 
 | Variable | Default | Meaning |

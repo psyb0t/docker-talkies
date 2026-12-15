@@ -18,6 +18,7 @@ from .salm import SalmBackend
 from .sherpa import SherpaBackend
 from .sherpa_offline_ctc import SherpaOfflineCtcBackend
 from .vosk import VoskBackend
+from .voxcpm import VOXCPM, VoxCPMBackend
 from .wav2vec2_phoneme import Wav2Vec2PhonemeBackend
 from .whisper import WhisperBackend
 from .whisper_stream import WhisperStreamingAdapter
@@ -157,6 +158,9 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
                 model_path=model_path,
                 device=device,
             )
+            continue
+        if executor == VOXCPM:
+            out[model_id] = VoxCPMBackend(model_id, repo, model_path, device)
             continue
         if executor in (INDEX_TTS, ZONOS3):
             out[model_id] = ReferenceTTSBackend(
