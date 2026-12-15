@@ -74,7 +74,9 @@ and MCP are Talkies extensions.
   four English Sherpa-ONNX Zipformer choices, Vosk small English, two phoneme
   recognizers, and two Kokoro TTS backends.
 - CUDA: the CPU set plus Parakeet-TDT, Canary 1B/Qwen ASR, five Qwen3 TTS
-  variants, and Chatterbox Turbo.
+  variants, and Chatterbox Turbo. Opt in to IndexTTS 2.5 for a separate
+  emotion recording or ZONOS3 Mini for steerable multilingual cloning.
+  See [Models](https://psyb0t.github.io/docker-talkies/models/#expressive-cloning).
 - Live ASR: bundled Nemotron 3.5, Sherpa-ONNX, and Vosk are native; bundled Whisper
   is a bounded rolling decoder. Sherpa and Vosk also work through the
   OpenAI-compatible file-transcription endpoint.

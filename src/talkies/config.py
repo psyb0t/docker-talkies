@@ -264,6 +264,8 @@ VALID_EXECUTORS = (
     "sherpa_offline_ctc",
     "vosk",
     "chatterbox",
+    "index_tts",
+    "zonos3",
     "wav2vec2_phoneme",
 )
 
@@ -347,6 +349,10 @@ def load_registry() -> dict[str, dict]:
                 f"an integer between {MODEL_CONCURRENCY_MIN} and "
                 f"{MODEL_CONCURRENCY_MAX}"
             )
+        if not isinstance(entry.get("opt_in", False), bool):
+            raise ValueError(
+                f"{MODELS_FILE}: model {model_id!r} opt_in must be boolean"
+            )
     if ENABLED_MODELS:
         missing = [s for s in ENABLED_MODELS if s not in models]
         if missing:
@@ -355,6 +361,10 @@ def load_registry() -> dict[str, dict]:
                 f"available in {MODELS_FILE}: {sorted(models)}"
             )
         models = {s: models[s] for s in ENABLED_MODELS}
+    else:
+        models = {
+            slug: entry for slug, entry in models.items() if not entry.get("opt_in")
+        }
     missing_parallel_models = PARALLEL_MODELS.difference(models)
     if missing_parallel_models:
         raise ValueError(

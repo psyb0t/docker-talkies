@@ -9,6 +9,7 @@ nav_order: 3
 The CPU image copies [`models-cpu.json`](https://github.com/psyb0t/docker-talkies/blob/main/models-cpu.json) to
 `/app/models.json`; the CUDA image copies [`models.json`](https://github.com/psyb0t/docker-talkies/blob/main/models.json). `TALKIES_ENABLED_MODELS` is a comma-separated allowlist
 that limits both boot-time downloads and the model surface exposed by the API.
+Entries with `opt_in: true` only appear when selected explicitly.
 
 ## Bundled ASR models
 
@@ -115,6 +116,9 @@ in the image.
 | `qwen3-tts-1.7b-design` | `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` | `qwen3_tts` (`voice_design`) | no | yes | `design` |
 | `chatterbox-turbo` | `ResembleAI/chatterbox-turbo` | `chatterbox` | no | yes | `builtin` |
 
+| `index-tts-2.5` | `IndexTeam/IndexTTS-2.5` | `index_tts` | no | opt-in | First custom voice |
+| `zonos3-mini` | `Zyphra/ZONOS3-Mini` | `zonos3` | no | opt-in | First custom voice |
+
 `GET /v1/audio/voices` is the source of truth for a model's valid voices.
 Qwen3 `base` voices are `.wav` files below `/opt/talkies/qwen3-voices` or
 `/data/custom-voices`, named without the extension. A sibling `.txt` is its
@@ -162,6 +166,34 @@ without a Hugging Face token. Only the files the model loads are fetched;
 the repository also ships a 1 GB `s3gen.safetensors` that this backend never
 reads.
 
+### Expressive cloning
+
+Add `index-tts-2.5` or `zonos3-mini` to `TALKIES_ENABLED_MODELS` alongside
+the other model slugs you use. For example, an isolated CUDA instance can use
+`TALKIES_ENABLED_MODELS=index-tts-2.5,zonos3-mini`. Omit either slug to disable
+its downloads and API access. Both use a custom voice WAV under
+`/data/custom-voices/`. Use the name from `GET /v1/audio/voices` without
+the extension. Each reference can be up to 16 MiB. A transcript is optional
+because these backends read the audio directly.
+
+IndexTTS 2.5 supports English, Chinese, Japanese, Spanish and Arabic.
+`emotion_voice` selects a second custom WAV for the delivery. As another
+option, `instructions` sends a text direction to its emotion model. Use
+one per request. IndexTTS uses up to 15 seconds of each reference.
+[Model and license](https://huggingface.co/IndexTeam/IndexTTS-2.5).
+
+ZONOS3 Mini uses quantized GGUF weights and supports 43 languages, including
+English and Romanian. It infers the language from the input text. Pass a
+`voice_controls` object to set the delivery. Supported keys are `angry`,
+`happy`, `scared`, `lively`, `pace` and `whisper`. Doses range from -8
+to 8. Start with small values. For example, send
+`"voice_controls": {"scared": 4, "whisper": 2}` for a hushed line.
+[Model and demos](https://huggingface.co/blog/Zyphra/zonos3-mini).
+
+Both models buffer the result and release their GPU allocations when the
+synthesis process exits. Each request accepts up to 4,000 text characters.
+See [Speech](api.md#speech) for fields and output formats.
+
 ## Use a custom registry
 
 ```bash
@@ -186,9 +218,10 @@ entry stops the server at startup, even when that slug is not enabled.
 | Field | Used by | Meaning |
 |---|---|---|
 | `repo` | all | Hugging Face repository to download; required |
-| `executor` | all | Backend that runs the model; default `whisper` |
+| `executor` | all | Backend that runs the model; default `whisper`. Expressive cloning backends are `index_tts` and `zonos3`. |
 | `revision` | all | Branch, tag or commit passed to the snapshot download; pin an immutable commit for reproducible contents |
 | `download_patterns` | all | Non-empty array of file patterns that limits the download, useful when one repository holds several variants |
+| `opt_in` | all | Set to `true` to require explicit selection in `TALKIES_ENABLED_MODELS` |
 | `streaming` | ASR | Set to `false` to restrict an ASR model to file transcription, even when its backend supports WebSocket streaming |
 | `max_concurrency` | all | Integer from 1 to 1024; active inference requests admitted across every API |
 | `dependencies` | all | Extra repositories prefetched into the standard Hugging Face cache, such as `Qwen/Qwen3-1.7B` for `canary-qwen-2.5b` |

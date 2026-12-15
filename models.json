@@ -1,5 +1,32 @@
 {
   "models": {
+    "index-tts-2.5": {
+      "repo": "IndexTeam/IndexTTS-2.5",
+      "revision": "c39ce5ba981572cb187443877ff559dfb246ce63",
+      "executor": "index_tts",
+      "opt_in": true,
+      "max_concurrency": 1,
+      "download_patterns": [
+        "LICENSE", "config.yaml", "codec.pth", "feat1.pt", "feat2.pt", "gpt.pth",
+        "multilingual_zh_ja_yue_char_del.tiktoken", "s2mel.pth",
+        "wav2vec2bert_stats.pt", "qwen0.6bemo4-merge/config.json",
+        "qwen0.6bemo4-merge/model.safetensors", "qwen0.6bemo4-merge/tokenizer.json",
+        "qwen0.6bemo4-merge/tokenizer_config.json",
+        "qwen0.6bemo4-merge/generation_config.json",
+        "qwen0.6bemo4-merge/chat_template.jinja"
+      ]
+    },
+    "zonos3-mini": {
+      "repo": "Zyphra/ZONOS3-Mini",
+      "revision": "2921b8821772b0bd10a04456863d21abf9d2f283",
+      "executor": "zonos3",
+      "opt_in": true,
+      "max_concurrency": 1,
+      "download_patterns": [
+        "gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf",
+        "gguf/spk-encoder.gguf", "gguf/steer.gguf"
+      ]
+    },
     "whisper-large-v3": {
       "repo": "Systran/faster-whisper-large-v3",
       "executor": "whisper"

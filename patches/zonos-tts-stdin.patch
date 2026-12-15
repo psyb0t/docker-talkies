@@ -1,0 +1,10 @@
+--- a/servers/ggml/src/main.cpp
++++ b/servers/ggml/src/main.cpp
+@@ -29,0 +30,2 @@
++#include <iostream>
++#include <iterator>
+@@ -696,0 +699,4 @@
++            out_codes = argv[++i];
++        } else if (!strcmp(argv[i], "--tts-stdin") && i + 1 < argc) {
++            do_tts = true;
++            text.assign(std::istreambuf_iterator<char>(std::cin), {});

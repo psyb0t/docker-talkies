@@ -13,6 +13,7 @@ from .list_voices_v1_audio_voices_get_response_list_voices_v1_audio_voices_get i
     ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet,
 )
 from .speech_request import SpeechRequest
+from .speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
 from .unload_all_unload_post_response_unload_all_unload_post import UnloadAllUnloadPostResponseUnloadAllUnloadPost
 from .unload_result import UnloadResult
 from .validation_error import ValidationError
@@ -28,6 +29,7 @@ __all__ = (
     "ListModelsV1ModelsGetResponseListModelsV1ModelsGet",
     "ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet",
     "SpeechRequest",
+    "SpeechRequestVoiceControlsType0",
     "UnloadAllUnloadPostResponseUnloadAllUnloadPost",
     "UnloadResult",
     "ValidationError",

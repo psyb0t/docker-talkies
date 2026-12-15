@@ -1,10 +1,14 @@
 from collections.abc import Mapping
-from typing import Any, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
+
 
 T = TypeVar("T", bound="SpeechRequest")
 
@@ -27,6 +31,9 @@ class SpeechRequest:
                 mp3.
             speed (Union[None, Unset, float]): Playback speed multiplier. A value of 1 is normal speed.
             instructions (Union[None, Unset, str]): Delivery or style instructions for models that support them.
+            emotion_voice (Union[None, Unset, str]): A separate custom voice recording for IndexTTS emotion.
+            voice_controls (Union['SpeechRequestVoiceControlsType0', None, Unset]): Named delivery controls and doses for
+                ZONOS3-Mini.
             language (Union[None, Unset, str]): Optional spoken language for a backend that accepts it.
             temperature (Union[None, Unset, float]): Sampling temperature for Qwen3 speech.
             top_k (Union[None, Unset, int]): Maximum number of candidate tokens during Qwen3 sampling.
@@ -42,6 +49,8 @@ class SpeechRequest:
     response_format: Union[None, Unset, str] = UNSET
     speed: Union[None, Unset, float] = UNSET
     instructions: Union[None, Unset, str] = UNSET
+    emotion_voice: Union[None, Unset, str] = UNSET
+    voice_controls: Union["SpeechRequestVoiceControlsType0", None, Unset] = UNSET
     language: Union[None, Unset, str] = UNSET
     temperature: Union[None, Unset, float] = UNSET
     top_k: Union[None, Unset, int] = UNSET
@@ -52,6 +61,8 @@ class SpeechRequest:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
+
         model = self.model
 
         input_ = self.input_
@@ -79,6 +90,20 @@ class SpeechRequest:
             instructions = UNSET
         else:
             instructions = self.instructions
+
+        emotion_voice: Union[None, Unset, str]
+        if isinstance(self.emotion_voice, Unset):
+            emotion_voice = UNSET
+        else:
+            emotion_voice = self.emotion_voice
+
+        voice_controls: Union[None, Unset, dict[str, Any]]
+        if isinstance(self.voice_controls, Unset):
+            voice_controls = UNSET
+        elif isinstance(self.voice_controls, SpeechRequestVoiceControlsType0):
+            voice_controls = self.voice_controls.to_dict()
+        else:
+            voice_controls = self.voice_controls
 
         language: Union[None, Unset, str]
         if isinstance(self.language, Unset):
@@ -138,6 +163,10 @@ class SpeechRequest:
             field_dict["speed"] = speed
         if instructions is not UNSET:
             field_dict["instructions"] = instructions
+        if emotion_voice is not UNSET:
+            field_dict["emotion_voice"] = emotion_voice
+        if voice_controls is not UNSET:
+            field_dict["voice_controls"] = voice_controls
         if language is not UNSET:
             field_dict["language"] = language
         if temperature is not UNSET:
@@ -157,6 +186,8 @@ class SpeechRequest:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
+
         d = dict(src_dict)
         model = d.pop("model")
 
@@ -197,6 +228,32 @@ class SpeechRequest:
             return cast(Union[None, Unset, str], data)
 
         instructions = _parse_instructions(d.pop("instructions", UNSET))
+
+        def _parse_emotion_voice(data: object) -> Union[None, Unset, str]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, str], data)
+
+        emotion_voice = _parse_emotion_voice(d.pop("emotion_voice", UNSET))
+
+        def _parse_voice_controls(data: object) -> Union["SpeechRequestVoiceControlsType0", None, Unset]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                voice_controls_type_0 = SpeechRequestVoiceControlsType0.from_dict(data)
+
+                return voice_controls_type_0
+            except:  # noqa: E722
+                pass
+            return cast(Union["SpeechRequestVoiceControlsType0", None, Unset], data)
+
+        voice_controls = _parse_voice_controls(d.pop("voice_controls", UNSET))
 
         def _parse_language(data: object) -> Union[None, Unset, str]:
             if data is None:
@@ -268,6 +325,8 @@ class SpeechRequest:
             response_format=response_format,
             speed=speed,
             instructions=instructions,
+            emotion_voice=emotion_voice,
+            voice_controls=voice_controls,
             language=language,
             temperature=temperature,
             top_k=top_k,

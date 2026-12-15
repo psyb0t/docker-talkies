@@ -510,3 +510,13 @@ def test_shipped_registry_loads(monkeypatch, registry_name):
     cfg = _reload_config(monkeypatch, path)
     registry = cfg.load_registry()
     assert registry, f"{registry_name} loaded empty"
+
+
+def test_expressive_models_require_explicit_opt_in(monkeypatch):
+    cfg = _reload_config(monkeypatch, _registry_path("models.json"))
+    assert not {"index-tts-2.5", "zonos3-mini"}.intersection(cfg.load_registry())
+
+    monkeypatch.setattr(cfg, "ENABLED_MODELS", ["index-tts-2.5", "zonos3-mini"])
+    registry = cfg.load_registry()
+    assert set(registry) == {"index-tts-2.5", "zonos3-mini"}
+    assert all(entry["max_concurrency"] == 1 for entry in registry.values())

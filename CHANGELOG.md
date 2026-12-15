@@ -4,6 +4,17 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.21.0. 2026-12-15
+
+Clone a voice with separate delivery controls using IndexTTS 2.5 or ZONOS3 Mini.
+
+### Added
+
+- Opt in to `index-tts-2.5` on CUDA to copy an emotion from a second voice
+  recording or describe the delivery in `instructions`.
+- Opt in to `zonos3-mini` on CUDA to direct emotion and pacing with
+  `voice_controls`, including for Romanian speech.
+
 ## v0.20.0. 2026-12-11
 
 Transcribe Romanian and 24 other languages with Nemotron Labs Unified ASR.

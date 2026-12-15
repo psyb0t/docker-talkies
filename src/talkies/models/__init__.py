@@ -13,6 +13,7 @@ from .multitask import MultitaskBackend
 from .parakeet import ParakeetBackend
 from .parakeet_cpp import ParakeetCppBackend
 from .qwen3_tts import Qwen3TTSBackend
+from .reference_tts import INDEX_TTS, ZONOS3, ReferenceTTSBackend
 from .salm import SalmBackend
 from .sherpa import SherpaBackend
 from .sherpa_offline_ctc import SherpaOfflineCtcBackend
@@ -155,6 +156,15 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
                 repo=repo,
                 model_path=model_path,
                 device=device,
+            )
+            continue
+        if executor in (INDEX_TTS, ZONOS3):
+            out[model_id] = ReferenceTTSBackend(
+                model_id,
+                repo,
+                model_path,
+                device,
+                executor,
             )
             continue
         if executor == "qwen3_tts":

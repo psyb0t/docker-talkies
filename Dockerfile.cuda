@@ -20,6 +20,49 @@
 #   GHSA-75m9-98v2-hjpm (PL load_from_checkpoint): we don't call it.
 #   GHSA-69w3-r845-3855 / PYSEC-2025-217 (transformers Trainer): we don't train.
 
+FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS index-python
+FROM index-python AS index-builder
+
+ENV UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/index-venv
+COPY --from=ghcr.io/astral-sh/uv:0.11.15@sha256:e590846f4776907b254ac0f44b5b380347af5d90d668138ca7938d1b0c2f98d3 /uv /usr/local/bin/uv
+COPY --from=index-python /usr/local/ /opt/index-python/
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/index-tts
+ADD --checksum=sha256:38ad78b770c1f09dd2028347713f2137d818aca2658ac4be6fccc000af3ba4f3 https://codeload.github.com/index-tts/index-tts/tar.gz/d9e41aac89fd00b3d71497fddb287b7f24613712 /tmp/index-tts.tar.gz
+RUN tar -xzf /tmp/index-tts.tar.gz --strip-components=1 -C /opt/index-tts
+RUN --mount=type=cache,target=/root/.cache/uv \
+    LD_LIBRARY_PATH=/opt/index-python/lib uv sync --frozen --no-dev \
+        --no-install-project --python /opt/index-python/bin/python3.11
+
+FROM rust:1.88-slim-bookworm@sha256:38bc5a86d998772d4aec2348656ed21438d20fcdce2795b56ca434cf21430d89 AS rust-toolchain
+FROM nvidia/cuda:12.6.3-devel-ubuntu24.04@sha256:392c0df7b577ecae17a17f6ba7f2009c217bb4422f8431c053ae9af61a8c148a AS zonos-builder
+
+COPY --from=rust-toolchain /usr/local/cargo/bin/ /usr/local/cargo/bin/
+COPY --from=rust-toolchain /usr/local/rustup/ /usr/local/rustup/
+ENV PATH="/usr/local/cargo/bin:$PATH" RUSTUP_HOME=/usr/local/rustup
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates cmake git \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/zonos3
+ADD --checksum=sha256:444692df8a29986303bf38e28f81775ef787b3a3cd7260837764cf6b626b1649 https://codeload.github.com/Zyphra/ZONOS3-Mini/tar.gz/77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74 /tmp/zonos.tar.gz
+ADD --checksum=sha256:c36f8ae9c99cf933839aff890db7af1ae73baf8d2b34d6cfb7b4c4b030b1be9e https://codeload.github.com/ggml-org/ggml/tar.gz/a05c9922613c6a2230dbb1d0de679519ecafb4f0 /tmp/ggml.tar.gz
+ADD --checksum=sha256:eb48e6f54cbaa98c30b38ed38f1c86e787a2dde3e86a12e6dec7f70748fcae12 https://codeload.github.com/Zyphra/zyphra-textnorm/tar.gz/bc3157c0e213bed7ee608c36c4e102f76994383b /tmp/textnorm.tar.gz
+RUN tar -xzf /tmp/zonos.tar.gz --strip-components=1 \
+    && tar -xzf /tmp/ggml.tar.gz --strip-components=1 -C servers/ggml/ggml \
+    && tar -xzf /tmp/textnorm.tar.gz --strip-components=1 -C third_party/zyphra-textnorm \
+    && cmake -S servers/ggml -B /tmp/zonos-build -DCMAKE_BUILD_TYPE=Release \
+        -DGGML_CUDA=ON -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+        '-DCMAKE_CUDA_ARCHITECTURES=75-virtual;86-real' \
+    && cmake --build /tmp/zonos-build --target zonos3-cli --parallel 3
+
+# Pass narration through stdin so it is absent from the process argument list.
+COPY patches/zonos-tts-stdin.patch /tmp/zonos-tts-stdin.patch
+RUN git apply --unidiff-zero /tmp/zonos-tts-stdin.patch \
+    && cmake --build /tmp/zonos-build --target zonos3-cli --parallel 3
+
 FROM python:3.12-slim-bookworm@sha256:d193c6f51a7dbd10395d6328de3a7edb0516fb0608ca138036576f574c3e07d2 AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -163,6 +206,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=index-builder /opt/index-python /opt/index-python
+COPY --from=index-builder /opt/index-venv /opt/index-venv
+COPY --from=index-builder /opt/index-tts/indextts /opt/index-tts/indextts
+COPY --from=index-builder /opt/index-tts/LICENSE /opt/index-tts/LICENSE
+RUN PYTHONPATH=/opt/index-tts LD_LIBRARY_PATH=/opt/index-python/lib \
+    /opt/index-venv/bin/python -c 'from indextts.infer_v2_5 import IndexTTS2; \
+from indextts.utils.front import TextNormalizer; TextNormalizer().load()'
+COPY --from=zonos-builder /tmp/zonos-build/zonos3-cli /opt/zonos3/zonos3-cli
+COPY --from=zonos-builder /opt/zonos3/LICENSE /opt/zonos3/LICENSE
+COPY --from=zonos-builder /opt/zonos3/NOTICE /opt/zonos3/NOTICE
+COPY --from=zonos-builder /opt/zonos3/servers/ggml/ggml/LICENSE /opt/zonos3/LICENSE.ggml
+COPY --from=zonos-builder /opt/zonos3/third_party/zyphra-textnorm/LICENSE /opt/zonos3/LICENSE.textnorm
+COPY --from=zonos-builder /opt/zonos3/third_party/zyphra-textnorm/NOTICE /opt/zonos3/NOTICE.textnorm
+COPY --from=zonos-builder /opt/zonos3/third_party/zyphra-textnorm/licenses/ /opt/zonos3/textnorm-licenses/
 
 # The precompiled shared library folds ggml into libparakeet.so and carries
 # matching CUDA runtime libraries beside it. Keep the bundle isolated so its

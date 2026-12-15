@@ -88,8 +88,10 @@ for Qwen3 with `response_format: "pcm"`, an incremental raw PCM response.
 | `voice` | no | model default | Must exist in that model's voice catalog |
 | `response_format` | no | `mp3` | `mp3`, `opus`, `aac`, `flac`, `wav`, or `pcm` |
 | `speed` | no | `1.0` | 0.25 to 4.0; backend support varies |
-| `instructions` | no | none | Qwen3 mode-specific instruction/voice text; Kokoro ignores it |
-| `language` | no | model default | Qwen3 language label |
+| `instructions` | no | none | Qwen3 mode-specific instruction or IndexTTS emotion description. For IndexTTS, use up to 512 characters and omit `emotion_voice`. |
+| `emotion_voice` | no | none | IndexTTS custom voice ID for a separate emotion reference WAV |
+| `voice_controls` | no | none | ZONOS3 Mini delivery controls, e.g. `{"happy": 3, "pace": 1}`. See [model details](models.md#expressive-cloning). |
+| `language` | no | model default | Qwen3 language label or IndexTTS language code (`en`, `zh`, `ja`, `es`, `ar`) |
 | `temperature` | no | backend default | 0 to 2, Qwen3 sampling option |
 | `top_k` | no | backend default | 1 to 1000, Qwen3 sampling option |
 | `top_p` | no | backend default | 0 to 1, Qwen3 sampling option |

@@ -81,6 +81,7 @@ from .model_weights import weights_cached
 from .model_workers import WorkerBackend, isolate_models
 from .models import is_asr_backend, is_streaming_asr_backend, is_tts_backend
 from .models.base import TranscribeResult
+from .models.reference_tts import EMOTION_VOICE, VOICE_CONTROLS
 
 _SERVICE_TAG = "Service"
 _MODEL_TAG = "Models"
@@ -854,6 +855,16 @@ class SpeechRequest(BaseModel):
         default=None,
         description="Delivery or style instructions for models that support them.",
     )
+    emotion_voice: str | None = Field(
+        default=None,
+        max_length=256,
+        description="A separate custom voice recording for IndexTTS emotion.",
+    )
+    voice_controls: dict[str, float] | None = Field(
+        default=None,
+        max_length=6,
+        description="Named delivery controls and doses for ZONOS3-Mini.",
+    )
     # Non-OpenAI extra params — OpenAI SDKs send via extra_body={...}; cURL just
     # adds JSON keys. All are silently ignored by backends that don't use them
     # (Kokoro). Qwen3-TTS reads them across all three modes.
@@ -1029,6 +1040,8 @@ async def speech(body: SpeechRequest) -> Response:
             "repetition_penalty": body.repetition_penalty,
             "max_new_tokens": body.max_new_tokens,
             "do_sample": body.do_sample,
+            EMOTION_VOICE: body.emotion_voice,
+            VOICE_CONTROLS: body.voice_controls,
         }.items()
         if v is not None
     }

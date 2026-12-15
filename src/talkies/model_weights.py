@@ -14,6 +14,57 @@ _WEIGHT_SUFFIXES = frozenset(
     {".bin", ".ckpt", ".gguf", ".mdl", ".nemo", ".onnx", ".pt", ".pth", ".safetensors"}
 )
 
+_INDEX_TTS_AUXILIARIES = (
+    (
+        "facebook/w2v-bert-2.0",
+        "da985ba0987f70aaeb84a80f2851cfac8c697a7b",
+        "w2v-bert-2.0",
+        ("config.json", "model.safetensors", "preprocessor_config.json"),
+    ),
+    (
+        "funasr/campplus",
+        "e4b6ede7ce16997aff4ae69fbca1f0175e2afede",
+        "",
+        ("campplus_cn_common.bin",),
+    ),
+    (
+        "nvidia/bigvgan_v2_22khz_80band_256x",
+        "633ff708ed5b74903e86ff1298cf4a98e921c513",
+        "bigvgan",
+        ("config.json", "bigvgan_generator.pt"),
+    ),
+)
+_INDEX_TTS_CACHE = "hf_cache"
+
+
+def _auxiliary_weights_present(target: Path, entry: dict[str, Any]) -> bool:
+    if entry.get("executor") != "index_tts":
+        return True
+    return all(
+        _nonempty_file(target / _INDEX_TTS_CACHE / directory / filename)
+        for _, _, directory, filenames in _INDEX_TTS_AUXILIARIES
+        for filename in filenames
+    )
+
+
+def _download_auxiliary_weights(target: Path, entry: dict[str, Any]) -> None:
+    if _auxiliary_weights_present(target, entry):
+        return
+    from huggingface_hub import snapshot_download
+
+    for repo, revision, directory, filenames in _INDEX_TTS_AUXILIARIES:
+        destination = target / _INDEX_TTS_CACHE / directory
+        if all(_nonempty_file(destination / name) for name in filenames):
+            continue
+        snapshot_download(
+            repo,
+            revision=revision,
+            local_dir=destination,
+            allow_patterns=filenames,
+        )
+    if not _auxiliary_weights_present(target, entry):
+        raise FileNotFoundError("IndexTTS auxiliary weights are incomplete")
+
 
 def _patterns(entry: dict[str, Any]) -> list[str] | None:
     patterns = entry.get("download_patterns")
@@ -65,8 +116,10 @@ def _dependency_cached(repo: str) -> bool:
 
 
 def weights_cached(target: Path, entry: dict[str, Any]) -> bool:
-    return _has_weights(target, entry) and all(
-        _dependency_cached(repo) for repo in (entry.get("dependencies") or [])
+    return (
+        _has_weights(target, entry)
+        and _auxiliary_weights_present(target, entry)
+        and all(_dependency_cached(repo) for repo in (entry.get("dependencies") or []))
     )
 
 
@@ -87,6 +140,7 @@ def download_model(root: Path, slug: str, entry: dict[str, Any]) -> None:
                     staged = Path(temp) / slug
                     _download_snapshot(staged, entry)
                     staged.rename(target)
+        _download_auxiliary_weights(target, entry)
         for dependency in entry.get("dependencies") or []:
             if not _dependency_cached(dependency):
                 from huggingface_hub import snapshot_download
