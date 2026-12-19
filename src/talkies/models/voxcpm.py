@@ -99,18 +99,27 @@ class VoxCPMBackend(CustomReferenceVoices):
         reference = _reference(self._catalog(), voice)
         model = await self.get_model()
         try:
-            return await asyncio.to_thread(self._generate, model, spoken, reference)
+            return await asyncio.to_thread(
+                self._generate, model, spoken, reference, options
+            )
         finally:
             self._last_used = time.monotonic()
 
     @staticmethod
-    def _generate(model: Any, text: str, reference: Path) -> SynthesisResult:
+    def _generate(
+        model: Any,
+        text: str,
+        reference: Path,
+        options: dict[str, Any],
+    ) -> SynthesisResult:
         import numpy as np
 
         waveform = model.generate(
             text=text,
             reference_wav_path=str(reference),
-            max_len=_MAX_OUTPUT_PATCHES,
+            max_len=options.get("max_len", _MAX_OUTPUT_PATCHES),
+            cfg_value=options.get("cfg_value", 2.0),
+            inference_timesteps=options.get("inference_timesteps", 10),
             retry_badcase=False,
         )
         audio = np.asarray(waveform)

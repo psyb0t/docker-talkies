@@ -12,6 +12,11 @@ from .list_models_v1_models_get_response_list_models_v1_models_get import (
 from .list_voices_v1_audio_voices_get_response_list_voices_v1_audio_voices_get import (
     ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet,
 )
+from .speech_config import SpeechConfig
+from .speech_config_extra import SpeechConfigExtra
+from .speech_config_v1_audio_speech_config_model_id_get_response_speech_config_v1_audio_speech_config_model_id_get import (
+    SpeechConfigV1AudioSpeechConfigModelIdGetResponseSpeechConfigV1AudioSpeechConfigModelIdGet,
+)
 from .speech_request import SpeechRequest
 from .speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
 from .unload_all_unload_post_response_unload_all_unload_post import UnloadAllUnloadPostResponseUnloadAllUnloadPost
@@ -28,6 +33,9 @@ __all__ = (
     "ListLoadedApiPsGetResponseListLoadedApiPsGet",
     "ListModelsV1ModelsGetResponseListModelsV1ModelsGet",
     "ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet",
+    "SpeechConfig",
+    "SpeechConfigExtra",
+    "SpeechConfigV1AudioSpeechConfigModelIdGetResponseSpeechConfigV1AudioSpeechConfigModelIdGet",
     "SpeechRequest",
     "SpeechRequestVoiceControlsType0",
     "UnloadAllUnloadPostResponseUnloadAllUnloadPost",

@@ -9,6 +9,10 @@ nav_order: 3
 The CPU image copies [`models-cpu.json`](https://github.com/psyb0t/docker-talkies/blob/main/models-cpu.json) to
 `/app/models.json`; the CUDA image copies [`models.json`](https://github.com/psyb0t/docker-talkies/blob/main/models.json). `TALKIES_ENABLED_MODELS` is a comma-separated allowlist
 that limits both boot-time downloads and the model surface exposed by the API.
+The CPU image enables only `kokoro-82m` for TTS by default. The CUDA image
+only enables `qwen3-tts-1.7b` for TTS by default. ASR defaults are unchanged.
+Set the allowlist to all the slugs you want, including any default ones you
+want to keep. A custom registry can set `default_tts` to a non-opt-in entry.
 Entries with `opt_in: true` only appear when selected explicitly.
 
 ## Bundled ASR models
@@ -118,6 +122,70 @@ in the image.
 | `index-tts-2.5` | `IndexTeam/IndexTTS-2.5` | `index_tts` | no | opt-in | First custom voice |
 | `zonos3-mini` | `Zyphra/ZONOS3-Mini` | `zonos3` | no | opt-in | First custom voice |
 | `voxcpm2` | `openbmb/VoxCPM2` | `voxcpm` | no | opt-in | First custom voice |
+| `piper-en-us-ljspeech` | `csukuangfj/vits-piper-en_US-ljspeech-medium` | `piper` | opt-in | opt-in (CPU) | `ljspeech` |
+| `leokani-4.5m` | `milliwattlabs/leokani-tts-4.5M` | `leokani` | opt-in | opt-in (CPU) | `dala` |
+| `sanotts-heart` | `ampixa/sanoTTS` | `sanotts` | opt-in | opt-in (CPU) | `heart` |
+| `outetts-0.2-500m` | `OuteAI/OuteTTS-0.2-500M-GGUF` | `outetts` | opt-in | opt-in (CPU) | `default` |
+| `dia-1.6b` | `nari-labs/Dia-1.6B-0626` | `dia` | no | opt-in | `default` |
+| `omnivoice` | `k2-fsa/OmniVoice` | `omnivoice` | no | opt-in | `default` |
+| `vibevoice-1.5b` | `vibevoice/VibeVoice-1.5B-hf` | `vibevoice` | no | opt-in | `default` |
+
+### Native speech controls
+
+Use the usual `model`, `input`, `voice` and `response_format` fields on
+`POST /v1/audio/speech`. Call `GET /v1/audio/speech/config/{model_id}`
+for the JSON Schema of that model's `config.extra` object. The schema gives
+field names, types and bounds. Omitted fields use the backend defaults.
+
+| Model | Controls in `config.extra` |
+| --- | --- |
+| Kokoro and Kokoro ONNX | No native extras. Use the shared `speed` and `voice` fields. |
+| Qwen3 | `temperature`, `top_k`, `top_p`, `repetition_penalty`, `max_new_tokens`, `do_sample` |
+| Chatterbox Turbo | `temperature`, `top_k`, `top_p`, `repetition_penalty` |
+| IndexTTS 2.5 | `emotion_voice`, `emotion_strength`, `max_text_tokens_per_segment`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `do_sample` |
+| ZONOS3 Mini | `voice_controls`, `max_new_tokens` |
+| VoxCPM2 | `cfg_value`, `inference_timesteps`, `max_len` |
+| Piper | `noise_scale`, `noise_scale_w`, `silence_scale` |
+| Leokani | `input_is_phonemes`, for input in the model's phoneme alphabet |
+| sanoTTS | `duration_length_scale`, which overrides the shared `speed` |
+| OuteTTS | `temperature`, `top_k`, `top_p`, `min_p`, `repetition_penalty`, `max_new_tokens`, `seed` |
+| Dia | `guidance_scale`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `max_new_tokens`, `do_sample` |
+| OmniVoice | `duration`, `num_step`, `guidance_scale`, `t_shift`, `layer_penalty_factor`, `position_temperature`, `class_temperature`, `denoise`, `preprocess_prompt`, `postprocess_output`, `audio_chunk_duration`, `audio_chunk_threshold`, `pad_duration`, `fade_duration` |
+| VibeVoice | `speaker_voices`, `guidance_scale`, `num_diffusion_steps`, `max_new_tokens` |
+
+### Dialogue and cloning
+
+Dia reads `[S1]` and `[S2]` in `input` for two-speaker dialogue.
+A custom `voice` uses its WAV and matching `.txt` as a reference prefix.
+The supplied script starts after that prefix. Use the `default` voice to
+generate without a reference.
+
+VibeVoice reads up to four speakers, one `[S1]` through `[S4]` turn per
+line. Its optional `speaker_voices` list maps speakers by position to
+`default` or custom WAV names from `GET /v1/audio/voices`. It loads the
+Transformers-converted checkpoint linked by the
+[Transformers documentation](https://huggingface.co/docs/transformers/main/en/model_doc/vibevoice).
+See the [Microsoft model card](https://huggingface.co/microsoft/VibeVoice-1.5B)
+for language coverage and intended uses.
+
+OmniVoice accepts `language`, `speed`, and `instructions` with the
+`default` voice. A custom voice clones from its WAV and matching `.txt`.
+Put `[laughter]` or `[sigh]` in `input` for expressive sounds. Set
+`config.extra.duration` in seconds to target a fixed slot. The [checkpoint
+license](https://huggingface.co/k2-fsa/OmniVoice#license) limits use to
+noncommercial purposes.
+
+### Lightweight voices and upstream terms
+
+Piper uses the Sherpa-ONNX build of the
+[LJ Speech voice](https://huggingface.co/csukuangfj/vits-piper-en_US-ljspeech-medium).
+Leokani runs the publisher's INT8 ONNX model and its pinned inference code.
+See the [Milliwatt Labs model license](https://milliwattlabs.com/license/)
+for commercial registration and watermark terms. sanoTTS uses the original
+Heart voice from the [Ampixa model repository](https://huggingface.co/ampixa/sanoTTS).
+OuteTTS uses the publisher's [noncommercial 0.2 checkpoint](https://huggingface.co/OuteAI/OuteTTS-0.2-500M-GGUF)
+with the llama.cpp maintainers' WavTokenizer export. These voices use CPU
+in both Talkies images.
 
 `GET /v1/audio/voices` is the source of truth for a model's valid voices.
 Qwen3 `base` voices are `.wav` files below `/opt/talkies/qwen3-voices` or
@@ -221,7 +289,8 @@ A registry is a JSON object with a non-empty `models` object that maps each
 slug to an entry. Every entry needs a `repo`. `executor` defaults to `whisper`
 and must be one of `whisper`, `parakeet`, `parakeet_cpp`, `canary_multitask`,
 `canary_salm`, `kokoro`, `kokoro_nvidia`, `qwen3_tts`, `sherpa`,
-`sherpa_offline_ctc`, `vosk`, `chatterbox`, or `wav2vec2_phoneme`. The
+`sherpa_offline_ctc`, `vosk`, `chatterbox`, `wav2vec2_phoneme`, `piper`,
+`leokani`, `sanotts`, `outetts`, `dia`, `vibevoice`, or `omnivoice`. The
 entrypoint downloads a selected repository into `/data/models/<slug>`. A
 missing `repo`, an unknown `executor` or an invalid `max_concurrency` on any
 entry stops the server at startup, even when that slug is not enabled.
@@ -235,7 +304,7 @@ entry stops the server at startup, even when that slug is not enabled.
 | `opt_in` | all | Set to `true` to require explicit selection in `TALKIES_ENABLED_MODELS` |
 | `streaming` | ASR | Set to `false` to restrict an ASR model to file transcription, even when its backend supports WebSocket streaming |
 | `max_concurrency` | all | Integer from 1 to 1024; active inference requests admitted across every API |
-| `dependencies` | all | Extra repositories prefetched into the standard Hugging Face cache, such as `Qwen/Qwen3-1.7B` for `canary-qwen-2.5b` |
+| `dependencies` | all | Additional snapshots in the Hugging Face cache. Use a repository ID or an object with `repo`, `revision`, and optional `download_patterns`. |
 | `default_source_lang` | ASR | Source language used when a request sends no `language` |
 | `default_target_lang` | ASR | Target language passed to the backend; defaults to the source language |
 | `default_task` | ASR | Task passed to the backend, `asr` by default; `ast` reports `translate` in `verbose_json` |

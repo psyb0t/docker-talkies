@@ -13,7 +13,7 @@ voice introspection.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass
@@ -48,6 +48,19 @@ class SynthesisResult:
 
     pcm_int16: bytes
     sample_rate: int
+
+
+_PCM_INT16_PEAK = 32_767
+
+
+def waveform_to_pcm(audio: Any, sample_rate: int) -> SynthesisResult:
+    import numpy as np
+
+    waveform = np.asarray(audio, dtype=np.float32)
+    if waveform.ndim != 1 or not waveform.size or not np.isfinite(waveform).all():
+        raise RuntimeError("speech model returned invalid audio")
+    pcm = (np.clip(waveform, -1.0, 1.0) * _PCM_INT16_PEAK).astype("<i2")
+    return SynthesisResult(pcm_int16=pcm.tobytes(), sample_rate=sample_rate)
 
 
 class BackendBase(Protocol):

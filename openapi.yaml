@@ -4,7 +4,7 @@ info:
   description: "OpenAI-compatible speech wrapper \u2014 /v1/audio/transcriptions over\
     \ Whisper / Parakeet / Canary ASR + /v1/audio/speech over Kokoro TTS. Lazy-loads\
     \ models on first request, idle-unloads after TALKIES_MODEL_TTL."
-  version: 0.22.0
+  version: 0.23.0
 paths:
   /healthz:
     get:
@@ -141,6 +141,35 @@ paths:
                 type: object
                 title: Response Unload All Unload Post
       deprecated: true
+  /v1/audio/speech/config/{model_id}:
+    get:
+      tags:
+      - Speech
+      summary: Get model-specific speech settings
+      description: Return the JSON Schema for this model's config.extra object.
+      operationId: speech_config_v1_audio_speech_config__model_id__get
+      parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Model Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Speech Config V1 Audio Speech Config  Model Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/audio/speech:
     post:
       tags:
@@ -419,6 +448,16 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    SpeechConfig:
+      properties:
+        extra:
+          additionalProperties: true
+          type: object
+          title: Extra
+          description: Settings from this model's speech configuration schema.
+      additionalProperties: false
+      type: object
+      title: SpeechConfig
     SpeechRequest:
       properties:
         model:
@@ -456,6 +495,11 @@ components:
           - type: 'null'
           title: Instructions
           description: Delivery or style instructions for models that support them.
+        config:
+          anyOf:
+          - $ref: '#/components/schemas/SpeechConfig'
+          - type: 'null'
+          description: Optional model-specific speech settings.
         emotion_voice:
           anyOf:
           - type: string

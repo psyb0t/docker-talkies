@@ -49,10 +49,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         -r requirements-heavy-cpu.txt
 
 # -----------------------------------------------------------------------------
-# parakeet.cpp build stage — produces libparakeet.so used by the parakeet_cpp
-# backend (multilingual ASR via NVIDIA Parakeet + Nemotron-3.5-ASR via ggml/C++).
-# MIT-licensed. CPU-only build (no -DPARAKEET_GGML_CUDA) — the same .so works
-# in both CPU and CUDA images. Pinned by full commit SHA.
+# Compact TTS inference runtimes. Voice weights are fetched only on opt-in.
+ADD --checksum=sha256:e6f66a53a50dabcf6967ab270f95415fc6f347a80415fbd89a4264094ccbd07b https://files.pythonhosted.org/packages/1e/f7/63c459dc3186d78a13448fcb88e00fa1796747140aafe51c4088e8fcb18e/sanotts-0.5.8-py3-none-any.whl /tmp/sanotts-0.5.8-py3-none-any.whl
+RUN uv pip install --python /opt/venv/bin/python --no-deps /tmp/sanotts-0.5.8-py3-none-any.whl \
+    && rm /tmp/sanotts-0.5.8-py3-none-any.whl
+
+# Build the CPU parakeet.cpp library used by the Parakeet and Nemotron backends.
 FROM python:3.12-slim-bookworm@sha256:d193c6f51a7dbd10395d6328de3a7edb0516fb0608ca138036576f574c3e07d2 AS parakeet-builder
 
 ARG PARAKEET_CPP_SHA=e270af73b94c9a5c37ec516230219ed4580e1db6
@@ -104,6 +106,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ffmpeg \
         libsndfile1 \
         libgomp1 \
+        libcurl4 \
         espeak-ng \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -u 1000 --create-home --shell /bin/bash talkies \
@@ -126,6 +129,18 @@ COPY --chown=talkies:talkies pyproject.toml ./
 COPY --chown=talkies:talkies models-cpu.json /app/models.json
 COPY --chown=talkies:talkies entrypoint.sh /usr/local/bin/talkies-entrypoint
 RUN chmod +x /usr/local/bin/talkies-entrypoint
+
+ADD --checksum=sha256:a64423d41b1486c12ad589ad94f5b55b286200d973d28e38f9e9249c1c981865 https://huggingface.co/milliwattlabs/leokani-tts-4.5M/resolve/8c94a506a806c08a35b2def1e759035403fe2827/leokani_onnx.py /opt/talkies-model-runtimes/leokani.py
+ADD --checksum=sha256:28eb7f7c06c306eba4a3ff68528fedcbfcf61a23ef7e837fe0df0ff45305f626 https://huggingface.co/milliwattlabs/leokani-tts-4.5M/resolve/8c94a506a806c08a35b2def1e759035403fe2827/LICENSE-MILLIWATT-LABS.md /opt/talkies-model-runtimes/LICENSE-LEOKANI.md
+RUN chmod 644 /opt/talkies-model-runtimes/leokani.py /opt/talkies-model-runtimes/LICENSE-LEOKANI.md
+
+# Keep only the CPU TTS executable and its libraries from the official release.
+ADD --checksum=sha256:9c95e18d6840aa11066d84f748f779a75c81278398f846947e74bcb551016ed0 https://github.com/ggml-org/llama.cpp/releases/download/b7694/llama-b7694-bin-ubuntu-x64.tar.gz /tmp/llama-tts.tar.gz
+RUN mkdir -p /opt/llama-tts \
+    && tar -xzf /tmp/llama-tts.tar.gz -C /opt/llama-tts --strip-components=1 --wildcards \
+        'llama-b7694/llama-tts' 'llama-b7694/lib*.so*' 'llama-b7694/LICENSE' \
+    && rm /tmp/llama-tts.tar.gz \
+    && /opt/llama-tts/llama-tts --help >/dev/null
 
 USER talkies
 

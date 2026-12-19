@@ -4,6 +4,27 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.23.0. 2026-12-19
+
+Add seven speech models and expose each model's controls through the speech API.
+
+### Added
+
+- Opt in to Piper, Leokani, sanoTTS and OuteTTS on CPU, and Dia, OmniVoice
+  and VibeVoice on CUDA.
+- Send model-specific settings in `config.extra`. Read the accepted options
+  at `GET /v1/audio/speech/config/{model_id}`.
+
+### Changed
+
+- **Breaking.** The bundled registries now enable only Kokoro on CPU or
+  Qwen3-TTS 1.7B on CUDA for speech by default. Set `TALKIES_ENABLED_MODELS`
+  to the full list of ASR and speech model IDs you want to keep.
+
+### Fixed
+
+- Write the actual audio length into the header of each WAV response.
+
 ## v0.22.0. 2026-12-15
 
 Clone a custom voice and direct its delivery with VoxCPM2.

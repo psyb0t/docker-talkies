@@ -12,6 +12,8 @@ just hand the bytes back as-is.
 from __future__ import annotations
 
 import asyncio
+import io
+import wave
 
 
 class TTSEncodingError(Exception):
@@ -19,7 +21,6 @@ class TTSEncodingError(Exception):
 
 
 # Maps OpenAI response_format -> (ffmpeg muxer args, Content-Type).
-# ``-f wav`` produces a standard RIFF/WAV header at the input sample rate.
 # ``-f ogg`` is the standard opus container.
 # ``-f adts`` is raw AAC frames (matches OpenAI's ``aac`` shape).
 _FORMATS: dict[str, tuple[list[str], str]] = {
@@ -27,16 +28,18 @@ _FORMATS: dict[str, tuple[list[str], str]] = {
     "opus": (["-f", "ogg", "-acodec", "libopus", "-b:a", "64k"], "audio/ogg"),
     "aac": (["-f", "adts", "-acodec", "aac", "-b:a", "128k"], "audio/aac"),
     "flac": (["-f", "flac", "-acodec", "flac"], "audio/flac"),
-    "wav": (["-f", "wav", "-acodec", "pcm_s16le"], "audio/wav"),
 }
 
-SUPPORTED_FORMATS: tuple[str, ...] = (*_FORMATS.keys(), "pcm")
+_NATIVE_CONTENT_TYPES = {"wav": "audio/wav", "pcm": "application/octet-stream"}
+_WAV_MONO_CHANNELS = 1
+_PCM16_SAMPLE_BYTES = 2
+SUPPORTED_FORMATS: tuple[str, ...] = (*_FORMATS.keys(), *_NATIVE_CONTENT_TYPES)
 
 
 def content_type_for(fmt: str) -> str:
     """Return the Content-Type header value for an OpenAI response_format."""
-    if fmt == "pcm":
-        return "application/octet-stream"
+    if fmt in _NATIVE_CONTENT_TYPES:
+        return _NATIVE_CONTENT_TYPES[fmt]
     if fmt not in _FORMATS:
         raise TTSEncodingError(
             f"unsupported response_format {fmt!r}; supported: {SUPPORTED_FORMATS}"
@@ -52,7 +55,15 @@ async def encode_audio(
     Raises ``TTSEncodingError`` on unsupported format or ffmpeg failure.
     """
     if fmt == "pcm":
-        return pcm_int16, "application/octet-stream"
+        return pcm_int16, _NATIVE_CONTENT_TYPES[fmt]
+    if fmt == "wav":
+        output = io.BytesIO()
+        with wave.open(output, "wb") as wav:
+            wav.setnchannels(_WAV_MONO_CHANNELS)
+            wav.setsampwidth(_PCM16_SAMPLE_BYTES)
+            wav.setframerate(sample_rate)
+            wav.writeframes(pcm_int16)
+        return output.getvalue(), _NATIVE_CONTENT_TYPES[fmt]
     if fmt not in _FORMATS:
         raise TTSEncodingError(
             f"unsupported response_format {fmt!r}; supported: {SUPPORTED_FORMATS}"

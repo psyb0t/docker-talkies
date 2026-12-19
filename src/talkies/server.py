@@ -43,7 +43,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.responses import StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -82,6 +82,7 @@ from .model_workers import WorkerBackend, isolate_models
 from .models import is_asr_backend, is_streaming_asr_backend, is_tts_backend
 from .models.base import TranscribeResult
 from .models.reference_tts import EMOTION_VOICE, VOICE_CONTROLS
+from .speech_config import SpeechConfig, options_for
 
 _SERVICE_TAG = "Service"
 _MODEL_TAG = "Models"
@@ -855,6 +856,9 @@ class SpeechRequest(BaseModel):
         default=None,
         description="Delivery or style instructions for models that support them.",
     )
+    config: SpeechConfig | None = Field(
+        default=None, description="Optional model-specific speech settings."
+    )
     emotion_voice: str | None = Field(
         default=None,
         max_length=256,
@@ -915,6 +919,45 @@ class SpeechRequest(BaseModel):
         default=None,
         description="Use sampling in Qwen3. Set false for greedy decoding.",
     )
+
+
+def _speech_extra(model: str, body: SpeechRequest) -> dict[str, Any]:
+    if body.config is None:
+        return {}
+    schema = options_for(REGISTRY[model].get("executor", ""))
+    try:
+        extra = schema.model_validate(body.config.extra).model_dump(exclude_none=True)
+    except ValidationError as exc:
+        fields = ", ".join(
+            ".".join(str(part) for part in error["loc"]) for error in exc.errors()
+        )
+        raise HTTPException(
+            status_code=422,
+            detail=f"invalid config.extra field(s) for {model}: {fields}",
+        ) from exc
+    duplicate = {key for key in extra if getattr(body, key, None) is not None}
+    if duplicate:
+        raise HTTPException(
+            status_code=422,
+            detail=f"set {', '.join(sorted(duplicate))} only once",
+        )
+    return extra
+
+
+@app.get(
+    "/v1/audio/speech/config/{model_id:path}",
+    tags=[_SPEECH_TAG],
+    summary="Get model-specific speech settings",
+    description="Return the JSON Schema for this model's config.extra object.",
+)
+def speech_config(model_id: str) -> dict[str, Any]:
+    model = unquote(model_id)
+    backend = BACKENDS.get(model)
+    if backend is None:
+        raise HTTPException(status_code=404, detail="unknown model")
+    if not is_tts_backend(backend):
+        raise HTTPException(status_code=400, detail="model does not synthesize speech")
+    return options_for(REGISTRY[model].get("executor", "")).model_json_schema()
 
 
 @app.post(
@@ -991,6 +1034,7 @@ async def speech(body: SpeechRequest) -> Response:
             detail=f"model {model!r} is not a TTS model — try /v1/audio/transcriptions",
         )
 
+    extra = _speech_extra(model, body)
     fmt = (body.response_format or "mp3").lower()
     if fmt not in tts_mod.SUPPORTED_FORMATS:
         raise HTTPException(
@@ -1045,6 +1089,7 @@ async def speech(body: SpeechRequest) -> Response:
         }.items()
         if v is not None
     }
+    sampling.update(extra)
 
     try:
         await _reserve_model(model)

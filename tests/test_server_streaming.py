@@ -537,6 +537,42 @@ def test_buffered_tts_releases_model_capacity(
     assert server._active_request_count("tts-model") == 0
 
 
+def test_speech_config_is_discoverable_and_validated(streaming_server, monkeypatch):
+    server, _ = streaming_server
+    backend = _FakeTTSBackend()
+    model = "qwen/test"
+    monkeypatch.setitem(server.BACKENDS, model, backend)
+    monkeypatch.setitem(server.REGISTRY, model, {"executor": "qwen3_tts", "max_concurrency": 1})
+    monkeypatch.setattr(server, "is_tts_backend", lambda candidate: candidate is backend)
+    calls = []
+
+    async def synthesize(*args, **kwargs):
+        calls.append(kwargs["sampling"])
+        return types.SimpleNamespace(pcm_int16=b"pcm", sample_rate=24000)
+
+    async def encode(*args):
+        return b"encoded", "audio/wav"
+
+    monkeypatch.setattr(backend, "synthesize", synthesize)
+    monkeypatch.setattr(server.tts_mod, "encode_audio", encode)
+    payload = {"model": model, "input": "hello", "response_format": "wav"}
+    with TestClient(server.app) as client:
+        schema = client.get("/v1/audio/speech/config/qwen/test")
+        assert schema.status_code == 200
+        assert "top_k" in schema.json()["properties"]
+        assert schema.json()["additionalProperties"] is False
+        for extra in ({"unknown": 1}, {"top_k": "10"}, {"top_k": 0}):
+            response = client.post(
+                "/v1/audio/speech", json=payload | {"config": {"extra": extra}}
+            )
+            assert response.status_code == 422
+        duplicate = {"top_k": 10, "config": {"extra": {"top_k": 11}}}
+        assert client.post("/v1/audio/speech", json=payload | duplicate).status_code == 422
+        good = {"config": {"extra": {"top_k": 12, "do_sample": False}}}
+        assert client.post("/v1/audio/speech", json=payload | good).status_code == 200
+    assert calls == [{"top_k": 12, "do_sample": False}]
+
+
 def test_streaming_tts_holds_capacity_until_iterator_finishes(
     streaming_server,
     monkeypatch,

@@ -21,6 +21,11 @@ def main() -> None:
         use_cuda_kernel=False,
         use_qwen_emo=bool(instructions),
     )
+    settings = dict(request["sampling"])
+    if request["emotion_strength"] is not None:
+        settings["emo_alpha"] = request["emotion_strength"]
+    if request["max_text_tokens_per_segment"] is not None:
+        settings["max_text_tokens_per_segment"] = request["max_text_tokens_per_segment"]
     model.infer(
         spk_audio_prompt=request["reference"],
         text=request["text"],
@@ -30,6 +35,7 @@ def main() -> None:
         emo_text=instructions,
         use_emo_text=bool(instructions),
         duration_factor=1.0 / request["speed"],
+        **settings,
     )
 
 

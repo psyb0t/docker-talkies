@@ -30,8 +30,9 @@ docker run --rm -it --name talkies \
   psyb0t/talkies:latest
 ```
 
-An empty `TALKIES_ENABLED_MODELS` downloads every registry entry. Subsequent
-starts reuse a model snapshot when its directory is non-empty.
+An empty `TALKIES_ENABLED_MODELS` selects the default ASR models and one
+TTS model: `kokoro-82m` on CPU or `qwen3-tts-1.7b` on CUDA. A non-empty
+value replaces the whole list. Subsequent starts reuse cached snapshots.
 
 ```bash
 curl -s http://127.0.0.1:8000/healthz

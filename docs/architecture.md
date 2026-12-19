@@ -48,7 +48,7 @@ client
   ├─ POST /v1/audio/speech
   │      │ JSON model/input/voice
   │      ▼
-  │   selected TTS backend → PCM → ffmpeg encoder or Qwen3 PCM stream
+  │   validate config.extra → selected TTS backend → PCM → encoder or stream
   │
   └─ WS /v1/audio/transcriptions/stream
          │ JSON start + binary PCM frames

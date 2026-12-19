@@ -20,6 +20,7 @@ or use the [generated Python client](https://github.com/psyb0t/docker-talkies/tr
 | `GET /healthz` | `{"ok": true, "device": "...", "models": ["..."]}` |
 | `GET /v1/models` | OpenAI-style enabled models with `modality` and `max_concurrency` |
 | `GET /v1/audio/voices` | `{"voices": [...]}` with `voice`, `model`, `default`, and optional `origin` |
+| `GET /v1/audio/speech/config/{model_id}` | JSON Schema for the model's `config.extra` object |
 
 Voice names are scoped to their model. For the Qwen3 base voice-cloning
 models and Chatterbox Turbo, `origin` marks a voice as `builtin` (shipped in
@@ -78,6 +79,24 @@ listed under [Errors](#errors).
 
 ## Speech
 
+The standard speech request works with any enabled TTS model. Put additional
+model settings in `config.extra`. Unknown keys, invalid values and settings
+provided both at the top level and in `config.extra` return HTTP 422.
+Existing top-level settings are still accepted.
+
+```json
+{
+  "model": "piper-en-us-ljspeech",
+  "input": "The package is ready.",
+  "response_format": "wav",
+  "speed": 1.1,
+  "config": {"extra": {"noise_scale": 0.55, "silence_scale": 0.25}}
+}
+```
+
+See [native speech controls](models.md#native-speech-controls) for the controls
+and [bundled TTS models](models.md#bundled-tts-models) for the opt-in slugs.
+
 `POST /v1/audio/speech` accepts a JSON body. It returns encoded audio bytes or,
 for Qwen3 with `response_format: "pcm"`, an incremental raw PCM response.
 
@@ -89,6 +108,7 @@ for Qwen3 with `response_format: "pcm"`, an incremental raw PCM response.
 | `response_format` | no | `mp3` | `mp3`, `opus`, `aac`, `flac`, `wav`, or `pcm` |
 | `speed` | no | `1.0` | 0.25 to 4.0; backend support varies |
 | `instructions` | no | none | Delivery direction for VoxCPM2, supported Qwen3 modes, or IndexTTS. VoxCPM2 and IndexTTS accept up to 512 characters. For IndexTTS, choose either `instructions` or `emotion_voice`. |
+| `config.extra` | no | none | Typed controls for the selected TTS model. Discover them with `GET /v1/audio/speech/config/{model_id}`. |
 | `emotion_voice` | no | none | IndexTTS custom voice ID for a separate emotion reference WAV |
 | `voice_controls` | no | none | ZONOS3 Mini delivery controls, e.g. `{"happy": 3, "pace": 1}`. See [model details](models.md#expressive-cloning). |
 | `language` | no | model default | Qwen3 language label or IndexTTS language code (`en`, `zh`, `ja`, `es`, `ar`) |

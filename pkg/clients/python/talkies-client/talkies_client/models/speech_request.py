@@ -7,6 +7,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.speech_config import SpeechConfig
     from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
 
 
@@ -31,6 +32,7 @@ class SpeechRequest:
                 mp3.
             speed (Union[None, Unset, float]): Playback speed multiplier. A value of 1 is normal speed.
             instructions (Union[None, Unset, str]): Delivery or style instructions for models that support them.
+            config (Union['SpeechConfig', None, Unset]): Optional model-specific speech settings.
             emotion_voice (Union[None, Unset, str]): A separate custom voice recording for IndexTTS emotion.
             voice_controls (Union['SpeechRequestVoiceControlsType0', None, Unset]): Named delivery controls and doses for
                 ZONOS3-Mini.
@@ -49,6 +51,7 @@ class SpeechRequest:
     response_format: Union[None, Unset, str] = UNSET
     speed: Union[None, Unset, float] = UNSET
     instructions: Union[None, Unset, str] = UNSET
+    config: Union["SpeechConfig", None, Unset] = UNSET
     emotion_voice: Union[None, Unset, str] = UNSET
     voice_controls: Union["SpeechRequestVoiceControlsType0", None, Unset] = UNSET
     language: Union[None, Unset, str] = UNSET
@@ -61,6 +64,7 @@ class SpeechRequest:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.speech_config import SpeechConfig
         from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
 
         model = self.model
@@ -90,6 +94,14 @@ class SpeechRequest:
             instructions = UNSET
         else:
             instructions = self.instructions
+
+        config: Union[None, Unset, dict[str, Any]]
+        if isinstance(self.config, Unset):
+            config = UNSET
+        elif isinstance(self.config, SpeechConfig):
+            config = self.config.to_dict()
+        else:
+            config = self.config
 
         emotion_voice: Union[None, Unset, str]
         if isinstance(self.emotion_voice, Unset):
@@ -163,6 +175,8 @@ class SpeechRequest:
             field_dict["speed"] = speed
         if instructions is not UNSET:
             field_dict["instructions"] = instructions
+        if config is not UNSET:
+            field_dict["config"] = config
         if emotion_voice is not UNSET:
             field_dict["emotion_voice"] = emotion_voice
         if voice_controls is not UNSET:
@@ -186,6 +200,7 @@ class SpeechRequest:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.speech_config import SpeechConfig
         from ..models.speech_request_voice_controls_type_0 import SpeechRequestVoiceControlsType0
 
         d = dict(src_dict)
@@ -228,6 +243,23 @@ class SpeechRequest:
             return cast(Union[None, Unset, str], data)
 
         instructions = _parse_instructions(d.pop("instructions", UNSET))
+
+        def _parse_config(data: object) -> Union["SpeechConfig", None, Unset]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                config_type_0 = SpeechConfig.from_dict(data)
+
+                return config_type_0
+            except:  # noqa: E722
+                pass
+            return cast(Union["SpeechConfig", None, Unset], data)
+
+        config = _parse_config(d.pop("config", UNSET))
 
         def _parse_emotion_voice(data: object) -> Union[None, Unset, str]:
             if data is None:
@@ -325,6 +357,7 @@ class SpeechRequest:
             response_format=response_format,
             speed=speed,
             instructions=instructions,
+            config=config,
             emotion_voice=emotion_voice,
             voice_controls=voice_controls,
             language=language,

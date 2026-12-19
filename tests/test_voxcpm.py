@@ -41,8 +41,8 @@ def test_voxcpm_applies_style_and_reuses_loaded_model(backend, monkeypatch, tmp_
     asyncio.run(run())
     load.assert_called_once_with()
     assert [call.args for call in generate.call_args_list] == [
-        (model, "(Tense quiet whisper.)A line of text.", tmp_path / "voice.wav"),
-        (model, "A line of text.", tmp_path / "voice.wav"),
+        (model, "(Tense quiet whisper.)A line of text.", tmp_path / "voice.wav", {}),
+        (model, "A line of text.", tmp_path / "voice.wav", {}),
     ]
 
 
@@ -61,8 +61,12 @@ def test_voxcpm_generates_once_and_returns_pcm(backend, tmp_path):
     model.generate.return_value = np.array([0.0, -0.5, 0.5])
     model.tts_model.sample_rate = 48_000
     reference = tmp_path / "voice.wav"
-    result = backend._generate(model, "A line.", reference)
+    result = backend._generate(
+        model, "A line.", reference, {"cfg_value": 1.5, "inference_timesteps": 12}
+    )
     assert result.sample_rate == 48_000
     assert len(result.pcm_int16) == 6
     assert model.generate.call_args.kwargs["reference_wav_path"] == str(reference)
     assert model.generate.call_args.kwargs["retry_badcase"] is False
+    assert model.generate.call_args.kwargs["cfg_value"] == 1.5
+    assert model.generate.call_args.kwargs["inference_timesteps"] == 12

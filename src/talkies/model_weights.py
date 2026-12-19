@@ -104,22 +104,35 @@ def _has_weights(target: Path, entry: dict[str, Any]) -> bool:
     )
 
 
-def _dependency_cached(repo: str) -> bool:
+def _dependency_cached(
+    repo: str, revision: str | None, patterns: list[str] | None
+) -> bool:
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import LocalEntryNotFoundError
 
     try:
-        snapshot_download(repo, local_files_only=True)
+        path = snapshot_download(repo, revision=revision, local_files_only=True)
     except LocalEntryNotFoundError:
         return False
-    return True
+    return not patterns or _has_weights(Path(path), {"download_patterns": patterns})
+
+
+def _dependencies(
+    entry: dict[str, Any],
+) -> list[tuple[str, str | None, list[str] | None]]:
+    return [
+        (dep, None, None)
+        if isinstance(dep, str)
+        else (dep["repo"], dep["revision"], _patterns(dep))
+        for dep in entry.get("dependencies") or []
+    ]
 
 
 def weights_cached(target: Path, entry: dict[str, Any]) -> bool:
     return (
         _has_weights(target, entry)
         and _auxiliary_weights_present(target, entry)
-        and all(_dependency_cached(repo) for repo in (entry.get("dependencies") or []))
+        and all(_dependency_cached(*dependency) for dependency in _dependencies(entry))
     )
 
 
@@ -141,11 +154,13 @@ def download_model(root: Path, slug: str, entry: dict[str, Any]) -> None:
                     _download_snapshot(staged, entry)
                     staged.rename(target)
         _download_auxiliary_weights(target, entry)
-        for dependency in entry.get("dependencies") or []:
-            if not _dependency_cached(dependency):
+        for dependency, revision, patterns in _dependencies(entry):
+            if not _dependency_cached(dependency, revision, patterns):
                 from huggingface_hub import snapshot_download
 
-                snapshot_download(dependency)
+                snapshot_download(
+                    dependency, revision=revision, allow_patterns=patterns
+                )
 
 
 def _download_snapshot(target: Path, entry: dict[str, Any]) -> None:

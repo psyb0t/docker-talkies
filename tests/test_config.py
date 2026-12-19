@@ -512,6 +512,27 @@ def test_shipped_registry_loads(monkeypatch, registry_name):
     assert registry, f"{registry_name} loaded empty"
 
 
+@pytest.mark.parametrize(
+    ("registry_name", "default_voice", "extra_voice"),
+    [
+        ("models-cpu.json", "kokoro-82m", "leokani-4.5m"),
+        ("models.json", "qwen3-tts-1.7b", "vibevoice-1.5b"),
+    ],
+)
+def test_shipped_registries_enable_one_default_tts(
+    monkeypatch, registry_name, default_voice, extra_voice
+):
+    cfg = _reload_config(monkeypatch, _registry_path(registry_name))
+    registry = cfg.load_registry()
+    assert {
+        slug for slug, entry in registry.items()
+        if entry["executor"] in cfg._TTS_EXECUTORS
+    } == {default_voice}
+    assert "whisper-large-v3-turbo" in registry
+    monkeypatch.setattr(cfg, "ENABLED_MODELS", [default_voice, extra_voice])
+    assert set(cfg.load_registry()) == {default_voice, extra_voice}
+
+
 def test_expressive_models_require_explicit_opt_in(monkeypatch):
     cfg = _reload_config(monkeypatch, _registry_path("models.json"))
     assert not {"index-tts-2.5", "zonos3-mini", "voxcpm2"}.intersection(cfg.load_registry())

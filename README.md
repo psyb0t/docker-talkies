@@ -59,6 +59,7 @@ for first boot and authentication.
 | `POST /v1/audio/speech` | Speech synthesis in six formats | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#speech) |
 | `GET /v1/models` | Enabled slugs and their modality | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#discovery-and-health) |
 | `GET /v1/audio/voices` | Per-model voice catalog with origin tags | [Models](https://psyb0t.github.io/docker-talkies/models/#bundled-tts-models) |
+| `GET /v1/audio/speech/config/{model_id}` | Schema for model-specific speech settings | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#speech) |
 | `GET/PUT/DELETE /v1/files/*` | Server-side file staging | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#file-staging) |
 | `/api/ps`, `/unload` | Model inspection and eviction | [Operations](https://psyb0t.github.io/docker-talkies/operations/#model-lifecycle) |
 | `/v1/mcp` | Streamable HTTP MCP with ASR/file tools | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#mcp) |
@@ -73,12 +74,15 @@ and MCP are Talkies extensions.
 - CPU: two Whisper models, Canary-180M-Flash, two Nemotron ASR models via
   parakeet.cpp (including Labs Unified for Romanian and 24 other languages),
   four English Sherpa-ONNX Zipformer choices, Vosk small English, two phoneme
-  recognizers, and two Kokoro TTS backends.
+  recognizers, and Kokoro, Piper, Leokani, sanoTTS and OuteTTS voices.
 - CUDA: the CPU set plus Parakeet-TDT, Canary 1B/Qwen ASR, five Qwen3 TTS
   variants, and Chatterbox Turbo. Opt in to IndexTTS 2.5 for a separate
   emotion recording, ZONOS3 Mini for numeric steering, or VoxCPM2 for voice
-  cloning with plain-English delivery directions.
-  See [Models](https://psyb0t.github.io/docker-talkies/models/#expressive-cloning).
+  cloning with plain-English delivery directions. Dia and VibeVoice synthesize
+  dialogue, and OmniVoice adds multilingual cloning.
+- TTS defaults: Kokoro on CPU and Qwen3-TTS 1.7B on CUDA. Add other slugs to
+  `TALKIES_ENABLED_MODELS` and pass their names as `model`. See the
+  [model list and controls](https://psyb0t.github.io/docker-talkies/models/#bundled-tts-models).
 - Live ASR: bundled Nemotron 3.5, Sherpa-ONNX, and Vosk are native; bundled Whisper
   is a bounded rolling decoder. Sherpa and Vosk also work through the
   OpenAI-compatible file-transcription endpoint.

@@ -7,11 +7,16 @@ from typing import Any
 
 from .. import config
 from .chatterbox import ChatterboxBackend
+from .compact_tts import LEOKANI, SANO, CompactTTSBackend
+from .dia import DiaBackend
+from .dialogue_tts import OMNIVOICE, VIBEVOICE, DialogueTTSBackend
 from .kokoro import KokoroBackend
 from .kokoro_nvidia import KokoroNvidiaBackend
 from .multitask import MultitaskBackend
+from .outetts import OUTETTS, OuteTTSBackend
 from .parakeet import ParakeetBackend
 from .parakeet_cpp import ParakeetCppBackend
+from .piper import PiperBackend
 from .qwen3_tts import Qwen3TTSBackend
 from .reference_tts import INDEX_TTS, ZONOS3, ReferenceTTSBackend
 from .salm import SalmBackend
@@ -135,6 +140,15 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
                 device=device,
             )
             continue
+        if executor in (LEOKANI, SANO):
+            out[model_id] = CompactTTSBackend(model_id, repo, model_path, executor)
+            continue
+        if executor == OUTETTS:
+            out[model_id] = OuteTTSBackend(model_id, repo, model_path)
+            continue
+        if executor == config.PIPER_EXECUTOR:
+            out[model_id] = PiperBackend(model_id, repo, model_path)
+            continue
         if executor == "kokoro":
             out[model_id] = KokoroBackend(
                 model_id=model_id,
@@ -150,6 +164,14 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
                 model_path=model_path,
                 device=device,
             )
+            continue
+        if executor in (OMNIVOICE, VIBEVOICE):
+            out[model_id] = DialogueTTSBackend(
+                model_id, repo, model_path, device, executor
+            )
+            continue
+        if executor == "dia":
+            out[model_id] = DiaBackend(model_id, repo, model_path, device)
             continue
         if executor == "chatterbox":
             out[model_id] = ChatterboxBackend(

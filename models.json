@@ -1,5 +1,123 @@
 {
+  "default_tts": "qwen3-tts-1.7b",
   "models": {
+    "leokani-4.5m": {
+      "repo": "milliwattlabs/leokani-tts-4.5M",
+      "revision": "8c94a506a806c08a35b2def1e759035403fe2827",
+      "executor": "leokani",
+      "opt_in": true,
+      "languages": ["en"],
+      "default_voice": "dala",
+      "download_patterns": [
+        "config.json",
+        "leokani-tts-int8.onnx",
+        "LICENSE-MILLIWATT-LABS.md"
+      ]
+    },
+    "sanotts-heart": {
+      "repo": "ampixa/sanoTTS",
+      "revision": "31d020e2232c142360cfd30ee3cf52b1e045ec81",
+      "executor": "sanotts",
+      "opt_in": true,
+      "languages": ["en"],
+      "default_voice": "heart",
+      "download_patterns": [
+        "heart/meta.json",
+        "heart/front_f32.bin",
+        "heart/model_f32.bin",
+        "heart/nano_q8_meta.h"
+      ]
+    },
+    "outetts-0.2-500m": {
+      "repo": "OuteAI/OuteTTS-0.2-500M-GGUF",
+      "revision": "e6d78720d2a8edce2bc8f5c5c2d0332e57091930",
+      "executor": "outetts",
+      "opt_in": true,
+      "default_voice": "default",
+      "download_patterns": ["OuteTTS-0.2-500M-Q8_0.gguf"],
+      "dependencies": [
+        {
+          "repo": "ggml-org/WavTokenizer",
+          "revision": "0c97fdc098158ec9bf4e703cd5f81a5aa20520e6",
+          "download_patterns": ["WavTokenizer-Large-75-F16.gguf"]
+        }
+      ]
+    },
+    "piper-en-us-ljspeech": {
+      "repo": "csukuangfj/vits-piper-en_US-ljspeech-medium",
+      "revision": "34f390d13b9edbaa30c339127de0f9c4c5948c90",
+      "executor": "piper",
+      "opt_in": true,
+      "languages": ["en"],
+      "default_voice": "ljspeech",
+      "download_patterns": [
+        "en_US-ljspeech-medium.onnx",
+        "tokens.txt",
+        "espeak-ng-data/en_dict",
+        "espeak-ng-data/*",
+        "MODEL_CARD"
+      ]
+    },
+    "omnivoice": {
+      "repo": "k2-fsa/OmniVoice",
+      "revision": "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1",
+      "executor": "omnivoice",
+      "opt_in": true,
+      "default_voice": "default",
+      "download_patterns": [
+        "config.json",
+        "model.safetensors",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "audio_tokenizer/config.json",
+        "audio_tokenizer/model.safetensors",
+        "audio_tokenizer/preprocessor_config.json"
+      ]
+    },
+    "vibevoice-1.5b": {
+      "repo": "vibevoice/VibeVoice-1.5B-hf",
+      "revision": "d4cd82eb4371bf3e3d088e1ea7fa4eefb60449bf",
+      "executor": "vibevoice",
+      "opt_in": true,
+      "languages": ["en", "zh"],
+      "default_voice": "default",
+      "download_patterns": [
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "model-00001-of-00003.safetensors",
+        "model-00002-of-00003.safetensors",
+        "model-00003-of-00003.safetensors",
+        "model.safetensors.index.json",
+        "processor_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ]
+    },
+    "dia-1.6b": {
+      "repo": "nari-labs/Dia-1.6B-0626",
+      "revision": "ef2795fcc29c5abe6ffc91fd33808588b49bbc66",
+      "executor": "dia",
+      "opt_in": true,
+      "languages": ["en"],
+      "default_voice": "default",
+      "download_patterns": [
+        "config.json",
+        "generation_config.json",
+        "preprocessor_config.json",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "model-00001-of-00002.safetensors",
+        "model-00002-of-00002.safetensors",
+        "model.safetensors.index.json"
+      ],
+      "dependencies": [
+        {
+          "repo": "descript/dac_44khz",
+          "revision": "c1bc521685adf9cfe247bc39a5ca58917eda1ac4"
+        }
+      ]
+    },
     "index-tts-2.5": {
       "repo": "IndexTeam/IndexTTS-2.5",
       "revision": "c39ce5ba981572cb187443877ff559dfb246ce63",

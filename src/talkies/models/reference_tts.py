@@ -53,6 +53,9 @@ _MONO_CHANNELS = 1
 _MAX_DOSE = 8.0
 _CUDA_VISIBLE_DEVICES = "CUDA_VISIBLE_DEVICES"
 _FIRST_VISIBLE_CUDA = "cuda:0"
+_INDEX_SAMPLING = (
+    "temperature", "top_p", "top_k", "do_sample", "repetition_penalty"
+)
 
 
 class CustomReferenceVoices:
@@ -253,6 +256,11 @@ class ReferenceTTSBackend(CustomReferenceVoices):
             "instructions": instructions,
             "language": index_language,
             "speed": speed,
+            "emotion_strength": options.get("emotion_strength"),
+            "max_text_tokens_per_segment": options.get("max_text_tokens_per_segment"),
+            "sampling": {
+                key: options[key] for key in _INDEX_SAMPLING if key in options
+            },
         }
         command = [
             str(_INDEX_PYTHON),
@@ -298,6 +306,23 @@ def _reference(catalog: dict[str, Path], name: str) -> Path:
     if not 0 < reference.stat().st_size <= _MAX_REFERENCE_BYTES:
         raise ValueError("custom voice WAV must be nonempty and at most 16 MiB")
     return reference
+
+
+def reference_transcript(reference: Path, limit: int, model_name: str) -> str:
+    root = config.CUSTOM_VOICES_DIR.resolve()
+    try:
+        path = reference.with_suffix(".txt").resolve(strict=True)
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError(f"{model_name} requires a reference transcript")
+        with path.open(encoding="utf-8") as file:
+            transcript = file.read(limit + 1).strip()
+    except (OSError, RuntimeError, UnicodeError) as exc:
+        raise ValueError(
+            f"{model_name} needs a readable .txt transcript next to the reference WAV"
+        ) from exc
+    if not transcript or len(transcript) > limit:
+        raise ValueError(f"{model_name} reference transcript is empty or too long")
+    return transcript
 
 
 def _read_wav(output: Path) -> SynthesisResult:

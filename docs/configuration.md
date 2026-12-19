@@ -17,10 +17,15 @@ startup. Durations accept seconds (`600`) or forms such as `90s`, `45m`, and
 | `TALKIES_AUTH_TOKEN` | empty | Shared bearer token for every route except `/healthz` |
 | `TALKIES_DEVICE` | `cpu` (CPU image), `cuda` (CUDA image) | `auto`, `cpu`, `cuda`, or `cuda:N`; `auto` picks CUDA when Torch sees a GPU |
 | `TALKIES_MODELS_FILE` | `/app/models.json` | Registry JSON path |
-| `TALKIES_ENABLED_MODELS` | all registry entries except opt-in models | Model allowlist; unknown slugs fail startup |
+| `TALKIES_ENABLED_MODELS` | Default ASR models plus one TTS model | Comma-separated full allowlist. CPU TTS defaults to `kokoro-82m` and CUDA TTS to `qwen3-tts-1.7b`. Unknown slugs fail startup. |
 | `TALKIES_MODEL_DOWNLOAD` | `startup` | Fetch missing enabled weights at `startup` or fetch a model's missing files on first use with `on-demand`. Both use installed files first. |
 | `TALKIES_PRELOAD` | empty | Slugs to load into memory before serving requests. With `on-demand`, preloading triggers the first download for those slugs. Unknown slugs are logged and skipped. |
 | `TALKIES_DATA_DIR` | `/data` | Parent of `models/`, `files/`, and `custom-voices/` |
+
+Set `TALKIES_ENABLED_MODELS=piper-en-us-ljspeech,kokoro-82m` to serve two
+TTS models and skip ASR. Include any ASR slugs you still want in the same list.
+If a custom registry omits `default_tts`, all of its entries without
+`opt_in: true` keep their previous default behavior.
 
 The image sets `HF_HUB_OFFLINE=1` for the server. The entrypoint temporarily
 unsets it while fetching selected snapshots, then starts the application. The

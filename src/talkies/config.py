@@ -251,22 +251,33 @@ QWEN3_STREAM_CHUNK_SIZE: int = _int_env("TALKIES_QWEN3_STREAM_CHUNK_SIZE", 8)
 
 # Executors a models.json entry may declare. Single source of truth for the
 # registry validator + the "must be one of" error message.
+PIPER_EXECUTOR = "piper"
+_TTS_EXECUTORS = (
+    "kokoro",
+    "kokoro_nvidia",
+    "qwen3_tts",
+    "chatterbox",
+    "index_tts",
+    "zonos3",
+    "voxcpm",
+    PIPER_EXECUTOR,
+    "dia",
+    "omnivoice",
+    "vibevoice",
+    "leokani",
+    "sanotts",
+    "outetts",
+)
 VALID_EXECUTORS = (
+    *_TTS_EXECUTORS,
     "whisper",
     "parakeet",
     "parakeet_cpp",
     "canary_multitask",
     "canary_salm",
-    "kokoro",
-    "kokoro_nvidia",
-    "qwen3_tts",
     "sherpa",
     "sherpa_offline_ctc",
     "vosk",
-    "chatterbox",
-    "index_tts",
-    "zonos3",
-    "voxcpm",
     "wav2vec2_phoneme",
 )
 
@@ -354,6 +365,14 @@ def load_registry() -> dict[str, dict]:
             raise ValueError(
                 f"{MODELS_FILE}: model {model_id!r} opt_in must be boolean"
             )
+    default_tts = raw.get("default_tts")
+    if default_tts is not None and (
+        not isinstance(default_tts, str)
+        or default_tts not in models
+        or models[default_tts].get("executor") not in _TTS_EXECUTORS
+        or models[default_tts].get("opt_in")
+    ):
+        raise ValueError(f"{MODELS_FILE}: default_tts must name a non-opt-in TTS model")
     if ENABLED_MODELS:
         missing = [s for s in ENABLED_MODELS if s not in models]
         if missing:
@@ -364,7 +383,14 @@ def load_registry() -> dict[str, dict]:
         models = {s: models[s] for s in ENABLED_MODELS}
     else:
         models = {
-            slug: entry for slug, entry in models.items() if not entry.get("opt_in")
+            slug: entry
+            for slug, entry in models.items()
+            if not entry.get("opt_in")
+            and (
+                default_tts is None
+                or slug == default_tts
+                or entry.get("executor") not in _TTS_EXECUTORS
+            )
         }
     missing_parallel_models = PARALLEL_MODELS.difference(models)
     if missing_parallel_models:
