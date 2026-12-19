@@ -4,6 +4,13 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.23.1. 2026-12-19
+
+Document OmniVoice's supported speech cues and cloning controls.
+
+- List all inline cues, show a clone request, and explain voice design,
+  pacing and the pinned checkpoint's noncommercial terms.
+
 ## v0.23.0. 2026-12-19
 
 Add seven speech models and expose each model's controls through the speech API.

@@ -1,6 +1,6 @@
 ---
 title: "Models and registries"
-description: "Every bundled Talkies ASR and TTS slug, which image ships it, registry fields, phoneme models, Chatterbox tags and custom registries."
+description: "Every bundled Talkies ASR and TTS slug, which image ships it, registry fields, phoneme models, speech controls and custom registries."
 nav_order: 3
 ---
 
@@ -168,12 +168,42 @@ Transformers-converted checkpoint linked by the
 See the [Microsoft model card](https://huggingface.co/microsoft/VibeVoice-1.5B)
 for language coverage and intended uses.
 
-OmniVoice accepts `language`, `speed`, and `instructions` with the
-`default` voice. A custom voice clones from its WAV and matching `.txt`.
-Put `[laughter]` or `[sigh]` in `input` for expressive sounds. Set
-`config.extra.duration` in seconds to target a fixed slot. The [checkpoint
-license](https://huggingface.co/k2-fsa/OmniVoice#license) limits use to
-noncommercial purposes.
+### OmniVoice
+
+Enable `omnivoice` in the CUDA image's `TALKIES_ENABLED_MODELS` list.
+With a custom `voice` ID, Talkies clones from the registered WAV and its
+matching transcript TXT. List IDs with `GET /v1/audio/voices`. Use
+`voice: default` for generation without a recording or for voice design
+with `instructions`. Talkies rejects `instructions` with a custom voice.
+
+Put these short reactions in `input` at the point where they should sound.
+
+| Cue | Tags |
+| --- | --- |
+| Laugh or sigh | `[laughter]`, `[sigh]` |
+| Acknowledgment | `[confirmation-en]` |
+| Questioning interjection | `[question-en]`, `[question-ah]`, `[question-oh]`, `[question-ei]`, `[question-yi]` |
+| Surprised interjection | `[surprise-ah]`, `[surprise-oh]`, `[surprise-wa]`, `[surprise-yo]` |
+| Dissatisfied interjection | `[dissatisfaction-hnn]` |
+
+```json
+{
+  "model": "omnivoice",
+  "voice": "my-reference",
+  "language": "en",
+  "input": "[sigh] That button moved again.",
+  "response_format": "wav"
+}
+```
+
+These cues can vary between takes or be skipped. Use a reference with the
+delivery you want and listen to each take. For pacing, use `speed` or set
+`config.extra.duration` in seconds to target a fixed slot. To see the other
+model controls and bounds, call `GET /v1/audio/speech/config/omnivoice`.
+See [upstream prompting](https://github.com/k2-fsa/OmniVoice#non-verbal--pronunciation-control)
+for pronunciation overrides, including English phonemes and Chinese pinyin.
+The [pinned checkpoint license](https://huggingface.co/k2-fsa/OmniVoice/blob/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/README.md#license)
+limits use to noncommercial purposes.
 
 ### Lightweight voices and upstream terms
 
