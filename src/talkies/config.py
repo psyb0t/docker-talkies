@@ -277,6 +277,7 @@ VALID_EXECUTORS = (
     "canary_salm",
     "sherpa",
     "sherpa_offline_ctc",
+    "tinyasr",
     "vosk",
     "wav2vec2_phoneme",
 )

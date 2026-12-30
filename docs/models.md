@@ -34,6 +34,7 @@ Entries with `opt_in: true` only appear when selected explicitly.
 | `vosk-small-en-us-0.15` | `aglaia-models/vosk-model-small-en-us-0.15` | `vosk` | yes | yes | native (CPU decoder) |
 | `wav2vec2-xlsr-53-espeak` | `facebook/wav2vec2-xlsr-53-espeak-cv-ft` | `wav2vec2_phoneme` | yes | yes | no |
 | `zipa-ipa` | `anyspeech/zipa-small-crctc-500k` | `sherpa_offline_ctc` | yes | yes | no |
+| `tinyasr-*` ([38 language packs](#tinyasr-language-packs)) | `TelegramMessenger/TinyASR` | `tinyasr` | yes | yes | native |
 
 All ASR slugs use `POST /v1/audio/transcriptions`. A registry may provide the
 default source language, target language, and task; request `language` wins
@@ -73,6 +74,71 @@ and always decodes on CPU, including in the CUDA image. All five models support
 the live WebSocket API and the OpenAI-compatible file-transcription API. See
 [Streaming](streaming.md#sherpa-onnx-and-vosk) for protocol and file-route
 details.
+
+### TinyASR language packs
+
+The 38 `tinyasr-*` slugs run TinyASR, a small recognizer that returns
+punctuated, capitalized text with word times. Each slug is one language pack
+of 31 to 40 MB that recognizes 1 to 12 languages; together they cover 73
+languages. They decode on CPU in both images, and none is enabled by default:
+add the slug you want to `TALKIES_ENABLED_MODELS`. Talkies downloads the pack
+from the pinned registry revision under Apache-2.0, with Silero VAD (MIT) and
+TinyASR's paragraph and language identification models.
+
+TinyASR recognizes one language at a time. Send `language` with one of the
+pack's codes to choose it. A multilingual pack defaults to `auto`: Talkies
+picks one of the pack's languages from the first minute of a file, or after
+about 3 seconds of a live stream. Live partials start after that choice, so
+send `language` when you know it. If a stream has no speech in its first 10
+seconds, the pack's first language is used. A plain code such as `uz` or `ar`
+selects that language's first variant. Use `sr-Latn` for Serbian in Latin
+script, `nb` or `nn` for Norwegian, and `apc` for Levantine Arabic.
+
+Live ASR reports each finished sentence as an `endpoint` event. File
+transcription runs TinyASR's full-context pass, which is slower than the live
+decoder and more accurate, and breaks long text into paragraphs. Each entry
+admits four requests at a time.
+
+| Slug | Languages | Default |
+|---|---|---|
+| `tinyasr-am` | `am` | `am` |
+| `tinyasr-ar` | `ar`, `ar-EG`, `apc`, `ar-Gulf`, `ar-IQ`, `ar-MA`, `ar-DZ`, `ar-TN`, `ar-LY`, `ar-SD`, `ar-YE`, `ar-MR` | `auto` |
+| `tinyasr-be` | `be` | `be` |
+| `tinyasr-bg-sr-hr-bs-sl-mk` | `bg`, `sr`, `sr-Latn`, `hr`, `bs`, `sl`, `mk` | `auto` |
+| `tinyasr-bn` | `bn` | `bn` |
+| `tinyasr-el` | `el` | `el` |
+| `tinyasr-en-es-it-pt` | `en`, `es`, `it`, `pt` | `auto` |
+| `tinyasr-en-fa` | `en`, `fa` | `auto` |
+| `tinyasr-en-km` | `en`, `km` | `auto` |
+| `tinyasr-en-ru-uk` | `en`, `ru`, `uk` | `auto` |
+| `tinyasr-fa` | `fa` | `fa` |
+| `tinyasr-fr-de` | `fr`, `de` | `auto` |
+| `tinyasr-gu-bn-pa-si-or-as` | `gu`, `bn`, `pa`, `si`, `or`, `as` | `auto` |
+| `tinyasr-he` | `he` | `he` |
+| `tinyasr-hi-mr-ur` | `hi`, `hi-Deva`, `mr`, `mr-Deva`, `ur` | `auto` |
+| `tinyasr-hu-fi-et` | `hu`, `fi`, `et` | `auto` |
+| `tinyasr-id-ms` | `id`, `ms` | `auto` |
+| `tinyasr-ja` | `ja`, `ja-Hira`, `ja-Kana` | `auto` |
+| `tinyasr-ka-hy` | `ka`, `hy` | `auto` |
+| `tinyasr-kk-ky` | `kk`, `ky` | `auto` |
+| `tinyasr-ko` | `ko` | `ko` |
+| `tinyasr-ku` | `ku-Kurmanji`, `ku-Sorani` | `auto` |
+| `tinyasr-lt-lv` | `lt`, `lv` | `auto` |
+| `tinyasr-mn` | `mn` | `mn` |
+| `tinyasr-my` | `my` | `my` |
+| `tinyasr-nl-sv-no-da-is-af` | `nl`, `sv`, `nb`, `nn`, `da`, `is`, `af` | `auto` |
+| `tinyasr-pl-cs-sk` | `pl`, `cs`, `sk` | `auto` |
+| `tinyasr-ro-sq` | `ro`, `sq` | `auto` |
+| `tinyasr-ta-te-kn-ml` | `ta`, `te`, `kn`, `ml` | `auto` |
+| `tinyasr-tg` | `tg` | `tg` |
+| `tinyasr-th-lo` | `th`, `lo` | `auto` |
+| `tinyasr-tk` | `tk` | `tk` |
+| `tinyasr-tr-az` | `tr`, `az` | `auto` |
+| `tinyasr-tt-ba` | `tt`, `ba` | `auto` |
+| `tinyasr-uz` | `en`, `uz-Latn`, `uz-Latin-Russian`, `uz-Cyrl` | `auto` |
+| `tinyasr-vi` | `vi` | `vi` |
+| `tinyasr-yue` | `yue` | `yue` |
+| `tinyasr-zh` | `zh-Hans`, `zh-Hant` | `auto` |
 
 ### Phoneme recognition
 
@@ -319,8 +385,8 @@ A registry is a JSON object with a non-empty `models` object that maps each
 slug to an entry. Every entry needs a `repo`. `executor` defaults to `whisper`
 and must be one of `whisper`, `parakeet`, `parakeet_cpp`, `canary_multitask`,
 `canary_salm`, `kokoro`, `kokoro_nvidia`, `qwen3_tts`, `sherpa`,
-`sherpa_offline_ctc`, `vosk`, `chatterbox`, `wav2vec2_phoneme`, `piper`,
-`leokani`, `sanotts`, `outetts`, `dia`, `vibevoice`, or `omnivoice`. The
+`sherpa_offline_ctc`, `tinyasr`, `vosk`, `chatterbox`, `wav2vec2_phoneme`,
+`piper`, `leokani`, `sanotts`, `outetts`, `dia`, `vibevoice`, or `omnivoice`. The
 entrypoint downloads a selected repository into `/data/models/<slug>`. A
 missing `repo`, an unknown `executor` or an invalid `max_concurrency` on any
 entry stops the server at startup, even when that slug is not enabled.

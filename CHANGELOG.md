@@ -4,6 +4,21 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.24.0. 2026-12-30
+
+Transcribe 73 languages on CPU with TinyASR, a small speech recognizer that
+comes as 38 opt-in language packs.
+
+### Added
+
+- Opt in to a `tinyasr-<pack>` model for live and file ASR in 1 to 12
+  languages per pack, on the CPU and CUDA images. Send `language` to pick one
+  of the pack's languages, or leave it at `auto`. File transcription reads the
+  whole recording in a slower, more accurate pass and splits long text into
+  paragraphs.
+- Run the real TinyASR WebSocket and HTTP tests with
+  `make test-streaming-tinyasr`.
+
 ## v0.23.1. 2026-12-19
 
 Document OmniVoice's supported speech cues and cloning controls.

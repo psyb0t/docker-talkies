@@ -37,7 +37,7 @@ DEV_RUN_TTY := docker run --rm -it \
         version \
         build build-cuda build-all \
         run run-cuda \
-        test test-unit test-integration test-streaming test-streaming-custom \
+        test test-unit test-integration test-streaming test-streaming-custom test-streaming-tinyasr \
         test-streaming-custom-cuda \
         lint format check clean docs \
         pkg-lock pkg-upgrade pkg-add pkg-remove pkg-update \
@@ -155,6 +155,9 @@ test-streaming-custom: build ## Run real CPU Sherpa-ONNX/Vosk WebSocket and HTTP
 test-streaming-custom-cuda: build-cuda ## Run real CUDA Sherpa WebSocket and HTTP ASR tests
 	HARNESS_IMAGE=$(CUDA_IMAGE) CUSTOM_HARNESS_DEVICE=cuda CUSTOM_HARNESS_USE_GPU=1 \
 		TALKIES_SKIP_BUILD=1 bash tests/integration/e2e_streaming_custom_backends.sh sherpa-stream-test
+
+test-streaming-tinyasr: build ## Run real CPU TinyASR WebSocket and HTTP ASR tests
+	TALKIES_SKIP_BUILD=1 bash tests/integration/e2e_tinyasr.sh
 
 lint: dev-image ## Lint python sources
 	$(DEV_RUN) flake8 src

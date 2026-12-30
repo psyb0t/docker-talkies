@@ -73,8 +73,9 @@ and MCP are Talkies extensions.
 
 - CPU: two Whisper models, Canary-180M-Flash, two Nemotron ASR models via
   parakeet.cpp (including Labs Unified for Romanian and 24 other languages),
-  four English Sherpa-ONNX Zipformer choices, Vosk small English, two phoneme
-  recognizers, and Kokoro, Piper, Leokani, sanoTTS and OuteTTS voices.
+  four English Sherpa-ONNX Zipformer choices, Vosk small English, 38 opt-in
+  TinyASR language packs covering 73 languages, two phoneme recognizers, and
+  Kokoro, Piper, Leokani, sanoTTS and OuteTTS voices.
 - CUDA: the CPU set plus Parakeet-TDT, Canary 1B/Qwen ASR, five Qwen3 TTS
   variants, and Chatterbox Turbo. Opt in to IndexTTS 2.5 for a separate
   emotion recording, ZONOS3 Mini for numeric steering, or VoxCPM2 for voice
@@ -208,6 +209,7 @@ make run                   # run the CPU image locally
 make test-streaming        # real CPU native WebSocket ASR test
 make test-streaming-custom # real CPU Sherpa/Vosk WebSocket + HTTP tests
 make test-streaming-custom-cuda # real CUDA Sherpa WebSocket + HTTP test
+make test-streaming-tinyasr # real CPU TinyASR WebSocket + HTTP tests
 make compile-heavy         # regenerate the hash-locked ML requirements
 make build-all             # CPU and CUDA production images
 make docs                  # build the documentation site into website/build

@@ -86,6 +86,29 @@ RUN cmake -B build \
     && cp include/parakeet_capi.h /out/include/ \
     && cp include/parakeet.h /out/include/
 
+# Build the TinyASR C library used by the tinyasr backend. The repository
+# also carries about 1.3 GB of model files, so fetch only the sources.
+FROM rust:1.101-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS tinyasr-builder
+
+ARG TINYASR_SHA=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src/tinyasr
+RUN git init -q \
+    && git remote add origin https://github.com/dkaraush/tinyasr \
+    && git sparse-checkout set --no-cone /Cargo.toml /src/ /include/ /LICENSE \
+    && git fetch -q --depth 1 --filter=blob:none origin "${TINYASR_SHA}" \
+    && git checkout -q FETCH_HEAD \
+    && cargo rustc --release --features c-api --crate-type cdylib \
+    && mkdir -p /out/lib /out/include \
+    && cp target/release/libtinyasr.so /out/lib/ \
+    && cp include/tinyasr.h include/tinylid.h /out/include/ \
+    && cp LICENSE /out/LICENSE
+
 # -----------------------------------------------------------------------------
 FROM python:3.12-slim-bookworm@sha256:d193c6f51a7dbd10395d6328de3a7edb0516fb0608ca138036576f574c3e07d2 AS runtime
 
@@ -123,6 +146,13 @@ COPY --from=parakeet-builder /out/lib/ /opt/parakeet/lib/
 COPY --from=parakeet-builder /out/bin/parakeet-cli /usr/local/bin/parakeet-cli
 ENV LD_LIBRARY_PATH="/opt/parakeet/lib:${LD_LIBRARY_PATH}"
 ENV TALKIES_PARAKEET_CPP_LIB=/opt/parakeet/lib/libparakeet.so
+
+# TinyASR C library for the tinyasr backend. The build fails here when the
+# library's API version differs from API_VERSION in src/talkies/models/tinyasr.py.
+COPY --from=tinyasr-builder /out/ /opt/tinyasr/
+RUN python3 -c "import ctypes; \
+v = ctypes.CDLL('/opt/tinyasr/lib/libtinyasr.so').tinyasr_version(); \
+assert v == 10, f'libtinyasr.so reports API version {v}, expected 10'"
 
 COPY --chown=talkies:talkies src ./src
 COPY --chown=talkies:talkies pyproject.toml ./

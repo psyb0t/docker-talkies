@@ -185,6 +185,7 @@ and `server_error` (4500). A rejected bearer token closes the upgrade with
 |---|---|---|
 | `parakeet_cpp` | native | Isolated parakeet.cpp session; runtime endpoints produce `endpoint` events |
 | `sherpa` | native | Sherpa-ONNX online recognizer with endpoint detection enabled by default |
+| `tinyasr` | native | TinyASR session; each finished sentence produces an `endpoint` event, and `auto` waits for about 3 s of audio to pick the language |
 | `vosk` | native | Vosk `KaldiRecognizer`; waveform acceptance creates endpoints |
 | `whisper` | rolling | Re-decodes a bounded PCM window and emits changed partial revisions |
 

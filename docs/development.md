@@ -27,6 +27,7 @@ runtime dependencies, so unit tests stub the ML backends.
 | `make test-streaming` | Real CPU native WebSocket ASR E2E |
 | `make test-streaming-custom` | Real CPU Sherpa-ONNX/Vosk WebSocket and HTTP E2E |
 | `make test-streaming-custom-cuda` | Real CUDA Sherpa WebSocket and HTTP E2E |
+| `make test-streaming-tinyasr` | Real CPU TinyASR WebSocket and HTTP E2E |
 | `make test-integration` | CUDA integration suite on a GPU-capable host |
 | `make compile-heavy` | Regenerate the hash-locked ML requirements |
 | `make pkg-add PKG=...`, `pkg-remove`, `pkg-update`, `pkg-upgrade`, `pkg-lock` | Change light dependencies through uv |

@@ -135,6 +135,386 @@
       "executor": "vosk",
       "languages": ["en"]
     },
+    "tinyasr-am": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/am.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "am",
+      "languages": ["am"]
+    },
+    "tinyasr-ar": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ar.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ar", "ar-EG", "apc", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"]
+    },
+    "tinyasr-be": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/be.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "be",
+      "languages": ["be"]
+    },
+    "tinyasr-bg-sr-hr-bs-sl-mk": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/bg-sr-hr-bs-sl-mk.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "bg", "sr", "sr-Latn", "hr", "bs", "sl", "mk"]
+    },
+    "tinyasr-bn": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/bn.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "bn",
+      "languages": ["bn"]
+    },
+    "tinyasr-el": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/el.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "el",
+      "languages": ["el"]
+    },
+    "tinyasr-en-es-it-pt": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/en-es-it-pt.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "en", "es", "it", "pt"]
+    },
+    "tinyasr-en-fa": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/en-fa.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "en", "fa"]
+    },
+    "tinyasr-en-km": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/en-km.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "en", "km"]
+    },
+    "tinyasr-en-ru-uk": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/en-ru-uk.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "en", "ru", "uk"]
+    },
+    "tinyasr-fa": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/fa.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "fa",
+      "languages": ["fa"]
+    },
+    "tinyasr-fr-de": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/fr-de.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "fr", "de"]
+    },
+    "tinyasr-gu-bn-pa-si-or-as": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/gu-bn-pa-si-or-as.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "gu", "bn", "pa", "si", "or", "as"]
+    },
+    "tinyasr-he": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/he.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "he",
+      "languages": ["he"]
+    },
+    "tinyasr-hi-mr-ur": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/hi-mr-ur.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "hi", "hi-Deva", "mr", "mr-Deva", "ur"]
+    },
+    "tinyasr-hu-fi-et": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/hu-fi-et.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "hu", "fi", "et"]
+    },
+    "tinyasr-id-ms": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/id-ms.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "id", "ms"]
+    },
+    "tinyasr-ja": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ja.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ja", "ja-Hira", "ja-Kana"]
+    },
+    "tinyasr-ka-hy": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ka-hy.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ka", "hy"]
+    },
+    "tinyasr-kk-ky": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/kk-ky.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "kk", "ky"]
+    },
+    "tinyasr-ko": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ko.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "ko",
+      "languages": ["ko"]
+    },
+    "tinyasr-ku": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ku.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ku-Kurmanji", "ku-Sorani"]
+    },
+    "tinyasr-lt-lv": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/lt-lv.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "lt", "lv"]
+    },
+    "tinyasr-mn": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/mn.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "mn",
+      "languages": ["mn"]
+    },
+    "tinyasr-my": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/my.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "my",
+      "languages": ["my"]
+    },
+    "tinyasr-nl-sv-no-da-is-af": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/nl-sv-no-da-is-af.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "nl", "sv", "nb", "nn", "da", "is", "af"]
+    },
+    "tinyasr-pl-cs-sk": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/pl-cs-sk.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "pl", "cs", "sk"]
+    },
+    "tinyasr-ro-sq": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ro-sq.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ro", "sq"]
+    },
+    "tinyasr-ta-te-kn-ml": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/ta-te-kn-ml.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "ta", "te", "kn", "ml"]
+    },
+    "tinyasr-tg": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/tg.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "tg",
+      "languages": ["tg"]
+    },
+    "tinyasr-th-lo": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/th-lo.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "th", "lo"]
+    },
+    "tinyasr-tk": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/tk.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "tk",
+      "languages": ["tk"]
+    },
+    "tinyasr-tr-az": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/tr-az.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "tr", "az"]
+    },
+    "tinyasr-tt-ba": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/tt-ba.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "tt", "ba"]
+    },
+    "tinyasr-uz": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/uz.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "en", "uz-Latn", "uz-Latin-Russian", "uz-Cyrl"]
+    },
+    "tinyasr-vi": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/vi.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "vi",
+      "languages": ["vi"]
+    },
+    "tinyasr-yue": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/yue.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz"],
+      "default_source_lang": "yue",
+      "languages": ["yue"]
+    },
+    "tinyasr-zh": {
+      "repo": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "executor": "tinyasr",
+      "opt_in": true,
+      "max_concurrency": 4,
+      "download_patterns": ["models/zh.tzf.gz", "models/silero_vad.onnx.gz", "models/tinypar.tpar.gz", "models/tinylid.bin.gz"],
+      "default_source_lang": "auto",
+      "languages": ["auto", "zh-Hans", "zh-Hant"]
+    },
     "wav2vec2-xlsr-53-espeak": {
       "repo": "facebook/wav2vec2-xlsr-53-espeak-cv-ft",
       "revision": "2c733782da5604684829819a5eb744c193fe9398",

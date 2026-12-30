@@ -22,6 +22,7 @@ from .reference_tts import INDEX_TTS, ZONOS3, ReferenceTTSBackend
 from .salm import SalmBackend
 from .sherpa import SherpaBackend
 from .sherpa_offline_ctc import SherpaOfflineCtcBackend
+from .tinyasr import TinyASRBackend
 from .vosk import VoskBackend
 from .voxcpm import VOXCPM, VoxCPMBackend
 from .wav2vec2_phoneme import Wav2Vec2PhonemeBackend
@@ -113,6 +114,16 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
                 repo=repo,
                 recognizer_config=_sherpa_config(entry, model_path),
                 device=device,
+            )
+            continue
+        if executor == "tinyasr":
+            out[model_id] = TinyASRBackend(
+                model_id=model_id,
+                repo=repo,
+                model_path=model_path,
+                device=device,
+                max_frame_bytes=config.STREAM_MAX_FRAME_BYTES,
+                default_lang=entry.get("default_source_lang", "auto"),
             )
             continue
         if executor == "wav2vec2_phoneme":

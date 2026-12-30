@@ -188,6 +188,29 @@ RUN mkdir -p /opt/parakeet \
     && test -f /opt/parakeet/LICENSE \
     && rm "/tmp/${PARAKEET_CPP_BUNDLE_FILE}"
 
+# Build the TinyASR C library used by the tinyasr backend. The repository
+# also carries about 1.3 GB of model files, so fetch only the sources.
+FROM rust:1.101-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS tinyasr-builder
+
+ARG TINYASR_SHA=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src/tinyasr
+RUN git init -q \
+    && git remote add origin https://github.com/dkaraush/tinyasr \
+    && git sparse-checkout set --no-cone /Cargo.toml /src/ /include/ /LICENSE \
+    && git fetch -q --depth 1 --filter=blob:none origin "${TINYASR_SHA}" \
+    && git checkout -q FETCH_HEAD \
+    && cargo rustc --release --features c-api --crate-type cdylib \
+    && mkdir -p /out/lib /out/include \
+    && cp target/release/libtinyasr.so /out/lib/ \
+    && cp include/tinyasr.h include/tinylid.h /out/include/ \
+    && cp LICENSE /out/LICENSE
+
 # -----------------------------------------------------------------------------
 # Runtime — uses CUDA 12.6 runtime on ubuntu24.04 (python3.12 in base repos).
 FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04@sha256:92906d87596d638d35015c6353053121bd299d25943b875763321653884ba924 AS runtime
@@ -248,6 +271,13 @@ COPY --from=zonos-builder /opt/zonos3/third_party/zyphra-textnorm/licenses/ /opt
 # CUDA libraries do not replace the Python ML stack's globally.
 COPY --from=builder /opt/parakeet/ /opt/parakeet/
 ENV TALKIES_PARAKEET_CPP_LIB=/opt/parakeet/libparakeet.so
+
+# TinyASR C library for the tinyasr backend. The build fails here when the
+# library's API version differs from API_VERSION in src/talkies/models/tinyasr.py.
+COPY --from=tinyasr-builder /out/ /opt/tinyasr/
+RUN python3 -c "import ctypes; \
+v = ctypes.CDLL('/opt/tinyasr/lib/libtinyasr.so').tinyasr_version(); \
+assert v == 10, f'libtinyasr.so reports API version {v}, expected 10'"
 
 COPY --chown=talkies:talkies src ./src
 COPY --chown=talkies:talkies pyproject.toml ./
