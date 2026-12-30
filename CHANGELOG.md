@@ -4,6 +4,17 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.24.1. 2026-12-30
+
+Remove Nemotron's language tags from file transcripts with more than one
+sentence.
+
+### Fixed
+
+- Drop every `<en-US>`-style tag that `nemotron-3.5-asr-0.6b` adds after a
+  sentence from `words`, `segments`, SRT and VTT output. Only the last tag
+  was removed before. Live transcription already dropped them all.
+
 ## v0.24.0. 2026-12-30
 
 Transcribe 73 languages on CPU with TinyASR, a small speech recognizer that

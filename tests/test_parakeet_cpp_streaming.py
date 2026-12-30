@@ -62,8 +62,12 @@ class _FakeLibrary:
             "frame_sec": 0.08,
             "words": [],
         }
+        self.file_document: Any = {"text": "", "words": []}
         self.last_error = b"native failure"
 
+        self.parakeet_capi_transcribe_path_json = _NativeFunction(
+            lambda _ctx, _path, _decoder: self._json_pointer(self.file_document)
+        )
         self.parakeet_capi_stream_begin = _NativeFunction(self._begin)
         self.parakeet_capi_stream_begin_lang = _NativeFunction(self._begin_lang)
         self.parakeet_capi_stream_feed_json = _NativeFunction(self._feed)
@@ -301,4 +305,75 @@ def test_invalid_native_word_is_rejected(
     capi = cast(_CAPI, SimpleNamespace(lib=fake_capi, abi_version=4))
     with pytest.raises(RuntimeError, match="invalid|non-finite"):
         _consume_stream_json(capi, 101, pointer, "feed_json")
+    assert fake_capi.freed_strings == 1
+
+
+def _file_word(word: str, start: float) -> dict[str, Any]:
+    return {"w": word, "start": start, "end": start + 0.2}
+
+
+@pytest.mark.parametrize(
+    ("text", "native_words", "expected_text", "expected_words"),
+    [
+        pytest.param(
+            "there. so on. <en-US>",
+            [
+                _file_word("there.", 0.0),
+                _file_word("<en-US>", 0.2),
+                _file_word("so", 0.4),
+                _file_word("on.", 0.6),
+                _file_word("<en-US>", 0.8),
+            ],
+            "there. so on.",
+            ["there.", "so", "on."],
+            id="tag after every sentence",
+        ),
+        pytest.param(
+            "hallo welt <de-de>",
+            [
+                _file_word("hallo", 0.0),
+                _file_word(" <de-de> ", 0.2),
+                _file_word("welt", 0.4),
+            ],
+            "hallo welt",
+            ["hallo", "welt"],
+            id="lowercase tag with spaces mid-file",
+        ),
+        pytest.param(
+            "a <b> c",
+            [
+                _file_word("a", 0.0),
+                _file_word("<b>", 0.2),
+                _file_word("c", 0.4),
+            ],
+            "a <b> c",
+            ["a", "<b>", "c"],
+            id="angle brackets that are not a language tag",
+        ),
+        pytest.param(
+            "<en-US>",
+            [_file_word("<en-US>", 0.0)],
+            "",
+            [],
+            id="only a tag",
+        ),
+    ],
+)
+def test_file_transcription_drops_every_language_tag(
+    fake_capi: _FakeLibrary,
+    tmp_path: Path,
+    text: str,
+    native_words: list[dict[str, Any]],
+    expected_text: str,
+    expected_words: list[str],
+) -> None:
+    fake_capi.file_document = {"text": text, "words": native_words}
+
+    result = _backend(tmp_path)._transcribe_sync(101, "clip.wav", "auto")
+
+    assert result.text == expected_text
+    assert [word["word"] for word in result.words] == expected_words
+    segment_words = " ".join(str(segment["text"]) for segment in result.segments)
+    assert segment_words.split() == " ".join(expected_words).split()
+    assert result.supports_timestamps is bool(expected_words)
     assert fake_capi.freed_strings == 1

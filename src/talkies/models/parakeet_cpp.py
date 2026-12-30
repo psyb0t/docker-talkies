@@ -384,11 +384,14 @@ class ParakeetCppBackend:
         finally:
             capi.lib.parakeet_capi_free_string(json_ptr)
         parsed = json.loads(doc)
-        # Drop nemotron's trailing <lang> token from both the flat text and the
-        # per-word list (it shows up as the last word entry too).
-        raw_words = parsed.get("words", []) or []
-        if raw_words and _LANG_TAG_RE.fullmatch((raw_words[-1].get("w") or "").strip()):
-            raw_words = raw_words[:-1]
+        # Nemotron ends every sentence with a <lang> word, so a multi-sentence
+        # file has one per sentence in the word list. Drop all of them; the
+        # flat text carries only the trailing tag.
+        raw_words = [
+            w
+            for w in parsed.get("words", []) or []
+            if not _LANG_TAG_RE.fullmatch((w.get("w") or "").strip())
+        ]
         words = [
             {
                 "word": w.get("w", ""),
