@@ -8,6 +8,10 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
+
+from .scheduler import SchedulerConfig, validate_placement
+
 
 def _int_env(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
@@ -196,6 +200,10 @@ MODELS_FILE: Path = Path(
 ).resolve()
 
 DATA_DIR: Path = Path(os.environ.get("TALKIES_DATA_DIR", "/data")).resolve()
+LOG_DIR = (
+    Path(os.environ.get("TALKIES_LOG_DIR", "").strip() or DATA_DIR / "logs")
+    / INSTANCE_ID
+)
 
 # Flat per-model snapshot directory: each enabled model gets
 # DATA_DIR / models / <slug> / ... — populated by entrypoint.sh via
@@ -403,6 +411,54 @@ def _model_concurrency_overrides(model_ids: set[str]) -> dict[str, int]:
     return overrides
 
 
+_SCHEDULER_FILE_ENV = "TALKIES_SCHEDULER_FILE"
+
+
+def _unique_scheduler_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
+
+
+def _scheduler_config() -> SchedulerConfig | None:
+    raw = os.environ.get(_SCHEDULER_FILE_ENV, "").strip()
+    if not raw:
+        return None
+    try:
+        # Keep duplicate instance IDs from silently replacing a placement.
+        document = json.loads(
+            Path(raw).read_text(), object_pairs_hook=_unique_scheduler_pairs
+        )
+        return SchedulerConfig.model_validate(document)
+    except (OSError, ValueError, ValidationError) as exc:
+        raise ValueError(f"{_SCHEDULER_FILE_ENV}: {exc}") from exc
+
+
+SCHEDULER = _scheduler_config()
+
+
+def _placed_registry(models: dict) -> dict[str, dict]:
+    assert SCHEDULER is not None
+    placed = {}
+    for name, placement in SCHEDULER.instances.items():
+        template = models.get(placement.model)
+        if template is None:
+            raise ValueError(
+                f"{_SCHEDULER_FILE_ENV}: unknown model {placement.model!r}"
+            )
+        validate_placement(name, placement, template.get("executor", "whisper"))
+        placed[name] = {
+            **template,
+            "model_slug": placement.model,
+            "device": placement.device,
+            "max_concurrency": placement.concurrency,
+        }
+    return placed
+
+
 def load_registry() -> dict[str, dict]:
     """Read models.json and return {model_id: {repo, executor, language?, ...}}."""
     if not MODELS_FILE.exists():
@@ -454,6 +510,8 @@ def load_registry() -> dict[str, dict]:
         or models[default_tts].get("opt_in")
     ):
         raise ValueError(f"{MODELS_FILE}: default_tts must name a non-opt-in TTS model")
+    if SCHEDULER is not None:
+        return _placed_registry(models)
     if ENABLED_MODELS:
         missing = [s for s in ENABLED_MODELS if s not in models]
         if missing:

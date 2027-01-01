@@ -7,6 +7,10 @@ class ModelProcessError(RuntimeError):
     pass
 
 
+class CudaOutOfMemoryError(RuntimeError):
+    """The worker could not allocate CUDA memory while loading a model."""
+
+
 class ModelAdmissionError(RuntimeError):
     """A model request could not be admitted without exceeding a limit."""
 

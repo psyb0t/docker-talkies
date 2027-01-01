@@ -102,3 +102,16 @@ The master checks its own scheduler before selecting a replica. A replica's
 scheduler counts pending reservations and active inference under the same
 lock. Claiming a reservation consumes it and activates inference under that
 lock. Expired and canceled reservations cannot activate work.
+
+## Memory-aware placement
+
+A configured instance maps a client-visible model ID to a registry slug,
+a device, a memory profile and one worker. Multiple instances can share
+one snapshot while owning separate worker state. Explicit CPU workers
+hide CUDA from their model runtimes.
+
+The admission lock protects worker slots, memory commitments, replica
+reservations and eviction. Only idle workers can be evicted. A supervisor
+can use the idle token from `/api/ps` to reject a stale unload decision.
+The supervisor owns cross-service policy. Talkies applies the same local
+admission checks to client traffic and reserved peer requests.

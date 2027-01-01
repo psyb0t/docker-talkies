@@ -100,6 +100,11 @@ its own limit. Budget RAM or VRAM for all workers running together.
 
 ### Replicas
 
+For a CUDA tailnet deployment, copy `docker-compose.yaml.example` to
+`docker-compose.yaml`. It includes the CUDA, shared-data and Tailscale
+overlays. See [replica setup](https://psyb0t.github.io/docker-talkies/operations/#run-with-replicas)
+for deployment and mount ordering.
+
 Use `TALKIES_INSTANCE_ID` on every peer and add the ordered
 `TALKIES_REPLICAS` JSON object on the master. Set matching
 `TALKIES_AUTH_TOKEN` and separate `TALKIES_CLUSTER_TOKEN` credentials across
@@ -461,3 +466,14 @@ talkies.example.com {
 Set the auth token on the talkies container so even if Caddy is misconfigured, the upstream still requires `Authorization: Bearer`. Don't rely on the proxy alone.
 
 For Cloudflare Tunnel / Tailscale, the same logic applies — the tunnel provides transport security, the bearer token provides app-layer auth.
+
+For named CPU and CUDA instances and RAM/VRAM admission, set
+`TALKIES_SCHEDULER_FILE` in `talkies.env` to the mounted JSON configuration.
+Use the named instance as the request's model. See
+[Memory scheduler](https://psyb0t.github.io/docker-talkies/configuration/#memory-scheduler)
+for profile fields and budget semantics.
+
+Set `"auto_vram": true` instead of a VRAM profile for an optional CUDA
+trial on supported backends. It requires a RAM profile, headroom and a
+hard container RAM limit. Persistent scheduler events live under the
+instance's UTC daily logs in `$TALKIES_DATA_DIR/logs` by default.

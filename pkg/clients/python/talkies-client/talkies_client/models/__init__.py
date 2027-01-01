@@ -13,6 +13,7 @@ from .list_models_v1_models_get_response_list_models_v1_models_get import (
 from .list_voices_v1_audio_voices_get_response_list_voices_v1_audio_voices_get import (
     ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet,
 )
+from .memory_status import MemoryStatus
 from .model_status import ModelStatus
 from .model_status_status import ModelStatusStatus
 from .process_status import ProcessStatus
@@ -38,6 +39,7 @@ __all__ = (
     "InstanceStatus",
     "ListModelsV1ModelsGetResponseListModelsV1ModelsGet",
     "ListVoicesV1AudioVoicesGetResponseListVoicesV1AudioVoicesGet",
+    "MemoryStatus",
     "ModelStatus",
     "ModelStatusStatus",
     "ProcessStatus",

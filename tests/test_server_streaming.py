@@ -880,7 +880,7 @@ def test_main_bounds_uvicorn_websocket_ingress(
     uvicorn_module = types.ModuleType("uvicorn")
     uvicorn_module.run = lambda app, **kwargs: run_calls.append(kwargs)
     monkeypatch.setitem(sys.modules, "uvicorn", uvicorn_module)
-    monkeypatch.setattr(server, "configure_logging", lambda: None)
+    monkeypatch.setattr(server, "configure_logging", lambda *_: None)
 
     assert server.main() == 0
     assert run_calls == [
@@ -1061,3 +1061,148 @@ def test_cancelled_eviction_stays_under_admission_lock(streaming_server, monkeyp
         await server._release_model("stream-model")
 
     asyncio.run(exercise())
+
+
+def test_supervisor_token_rejects_stale_unload(streaming_server):
+    server, _ = streaming_server
+    endpoint = "/api/ps/stream-model"
+    with TestClient(server.app) as client:
+        before = client.get("/api/ps").json()
+        prior = before["models"][0]["idle_token"]
+        assert before["resource_contract_version"] == 1
+        assert before["models"][0]["evictable"] and prior
+
+        with client.websocket_connect("/v1/audio/transcriptions/stream") as socket:
+            socket.send_json({
+                "type": "start", "model": "stream-model", "encoding": "pcm_s16le",
+                "sample_rate": 16000, "channels": 1,
+            })
+            assert socket.receive_json()["type"] == "ready"
+            busy = client.get("/api/ps").json()["models"][0]
+            assert busy["idle_token"] is None and not busy["evictable"]
+            assert client.delete(endpoint, params={"idle_token": prior}).status_code == 409
+            socket.send_json({"type": "end"})
+            assert socket.receive_json()["type"] == "final"
+            assert socket.receive_json()["type"] == "stats"
+
+        assert client.delete(endpoint, params={"idle_token": prior}).status_code == 409
+        fresh = client.get("/api/ps").json()["models"][0]
+        assert fresh["idle_token"] != prior
+        assert client.delete(endpoint, params={"idle_token": fresh["idle_token"]}).status_code == 200
+
+
+def test_scheduler_tries_warm_peer_before_evicting_local_worker(
+    streaming_server, monkeypatch,
+):
+    server, backend = streaming_server
+    monkeypatch.setattr(server.config, "REPLICAS", {"worker-b": "http://worker-b"})
+    placement = {
+        "model": "stream-model",
+        "device": "cpu",
+        "ram": {"resident_mib": 100, "peak_mib": 150},
+    }
+    settings = server.scheduler.SchedulerConfig.model_validate({
+        "ram_budget_mib": 200,
+        "instances": {"stream-model": placement, "idle-model": placement},
+    })
+    other = _FakeBackend()
+    monkeypatch.setattr(server.config, "SCHEDULER", settings)
+    monkeypatch.setattr(server, "BACKENDS", {"stream-model": backend, "idle-model": other})
+    monkeypatch.setitem(server.REGISTRY, "idle-model", server.REGISTRY["stream-model"])
+    monkeypatch.setattr(server.scheduler, "ram_available_mib", lambda: 1024)
+    slot = server.replicas.RemoteSlot("worker-b", "http://worker-b", "reservation")
+
+    async def reserve_remote(model, kind, **settings):
+        assert (model, kind) == ("stream-model", "stream")
+        assert settings == {"warm_only": True, "model_slug": "stream-model", "device": "cpu"}
+        assert other.unload_count == 0
+        return slot
+
+    async def relay(websocket, selected, raw):
+        assert selected == slot
+        await websocket.send_json({"type": "ready", "model": "stream-model"})
+        assert json.loads(raw)["model"] == "stream-model"
+
+    async def cancel_remote(selected):
+        assert selected == slot
+
+    monkeypatch.setattr(server.replicas, "reserve_remote", reserve_remote)
+    monkeypatch.setattr(server.replicas, "relay", relay)
+    monkeypatch.setattr(server.replicas, "cancel_remote", cancel_remote)
+    with TestClient(server.app) as client:
+        with client.websocket_connect("/v1/audio/transcriptions/stream") as socket:
+            socket.send_json({
+                "type": "start", "model": "stream-model", "encoding": "pcm_s16le",
+                "sample_rate": 16000, "channels": 1,
+            })
+            assert socket.receive_json()["type"] == "ready"
+    assert other.unload_count == 0
+
+
+@pytest.mark.parametrize("has_idle_worker", [True, False])
+def test_auto_vram_recovers_only_with_an_idle_cuda_worker(
+    streaming_server, monkeypatch, caplog, has_idle_worker,
+):
+    server, _ = streaming_server
+
+    class TrialBackend(_FakeBackend):
+        loaded_model = False
+        attempts = 0
+
+        def loaded(self):
+            return self.loaded_model
+
+        async def get_model(self):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise server.CudaOutOfMemoryError("CUDA ran out of memory loading the model")
+            self.loaded_model = True
+
+        async def unload(self):
+            self.loaded_model = False
+            await super().unload()
+
+    victim = _FakeBackend()
+    trial = TrialBackend()
+    memory = {"resident_mib": 100, "peak_mib": 200}
+    settings = server.scheduler.SchedulerConfig.model_validate({
+        "ram_budget_mib": 1024, "ram_headroom_mib": 128, "vram_budget_mib": 2048,
+        "instances": {
+            "stream-model": {"model": "trial", "device": "cuda", "ram": memory, "auto_vram": True},
+            **({"victim": {"model": "victim", "device": "cuda", "ram": memory, "vram": memory}}
+               if has_idle_worker else {}),
+        },
+    })
+    monkeypatch.setattr(server.config, "SCHEDULER", settings)
+    monkeypatch.setattr(server, "BACKENDS", {"stream-model": trial, **({"victim": victim} if has_idle_worker else {})})
+    monkeypatch.setitem(server.REGISTRY, "victim", server.REGISTRY["stream-model"])
+    monkeypatch.setattr(server.scheduler, "ram_available_mib", lambda: 1024)
+    monkeypatch.setattr(server.scheduler, "hard_ram_limit_mib", lambda: 2048)
+
+    async def gpu_status(**_):
+        return [server.replicas.GPUStatus(
+            index=0, uuid="GPU-abc", name="test", memory_used_mib=512,
+            memory_free_mib=2048, memory_total_mib=2560, utilization_percent=0,
+        )]
+
+    monkeypatch.setattr(server.replicas, "gpu_status", gpu_status)
+    caplog.set_level("INFO", logger="talkies.server")
+    with TestClient(server.app) as client:
+        with client.websocket_connect("/v1/audio/transcriptions/stream") as socket:
+            socket.send_json({
+                "type": "start", "model": "stream-model", "encoding": "pcm_s16le",
+                "sample_rate": 16000, "channels": 1,
+            })
+            event = socket.receive_json()
+            if has_idle_worker:
+                assert event["type"] == "ready"
+                assert trial.attempts == 2 and victim.unload_count == 1
+                assert client.get("/api/ps").json()["models"][0]["auto_vram"]
+                socket.send_json({"type": "end"})
+                assert socket.receive_json()["type"] == "final"
+                assert socket.receive_json()["type"] == "stats"
+            else:
+                assert event["code"] == "auto_vram_out_of_memory"
+                assert trial.attempts == 1 and not trial.loaded()
+                assert client.get("/api/ps").json()["models"] == []
+    assert any(getattr(record, "event", "") == "scheduler_cuda_capacity" for record in caplog.records)

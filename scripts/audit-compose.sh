@@ -54,8 +54,7 @@ done
 export TALKIES_HOST_DATA_DIR=/mnt/example/talkies-data
 export TALKIES_RESTART_POLICY=no
 docker compose --env-file .env.example \
-    -f docker-compose.yml -f docker-compose.cuda.yml \
-    -f docker-compose.shared-data.yml -f docker-compose.tailscale.yml \
+    -f docker-compose.yaml.example \
     config --format json |
     python3 -c '
 import json
@@ -68,5 +67,7 @@ assert data["type"] == "bind"
 assert data["source"] == os.environ["TALKIES_HOST_DATA_DIR"]
 assert data["bind"]["create_host_path"] is False
 assert all(service["restart"] == "no" for service in services.values())
-print("Shared data and systemd restart policy Compose audit passed")
+assert services["talkies"]["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+assert "tailscale" in services
+print("CUDA tailnet example, shared data and host restart policy Compose audit passed")
 '

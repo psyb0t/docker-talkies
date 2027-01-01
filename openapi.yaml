@@ -4,7 +4,7 @@ info:
   description: "OpenAI-compatible speech wrapper \u2014 /v1/audio/transcriptions over\
     \ Whisper / Parakeet / Canary ASR + /v1/audio/speech over Kokoro TTS. Lazy-loads\
     \ models on first request, idle-unloads after TALKIES_MODEL_TTL."
-  version: 0.26.0
+  version: 0.27.0
 paths:
   /healthz:
     get:
@@ -84,7 +84,8 @@ paths:
       - Models
       summary: Unload a model
       description: Release the loaded model with the given ID. A model with active
-        inference requests cannot be unloaded.
+        inference requests cannot be unloaded. Pass the idle_token from GET /api/ps
+        to reject a stale eviction decision.
       operationId: unload_one_api_ps__model_id__delete
       parameters:
       - name: model_id
@@ -101,6 +102,15 @@ paths:
           - type: string
           - type: 'null'
           title: Replica Id
+      - name: idle_token
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Idle Token
       responses:
         '200':
           description: Successful Response
@@ -450,6 +460,11 @@ components:
         index:
           type: integer
           title: Index
+        uuid:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Uuid
         name:
           type: string
           title: Name
@@ -514,11 +529,43 @@ components:
             $ref: '#/components/schemas/GPUStatus'
           type: array
           title: Gpus
+        scheduler_gpu_uuid:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Scheduler Gpu Uuid
+        ram:
+          $ref: '#/components/schemas/MemoryStatus'
+        vram:
+          $ref: '#/components/schemas/MemoryStatus'
       type: object
       required:
       - replica_id
       - reachable
       title: InstanceStatus
+    MemoryStatus:
+      properties:
+        budget_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Budget Mib
+        headroom_mib:
+          type: integer
+          title: Headroom Mib
+          default: 0
+        committed_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Committed Mib
+        available_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Available Mib
+      type: object
+      title: MemoryStatus
     ModelStatus:
       properties:
         id:
@@ -561,6 +608,54 @@ components:
         max_concurrency:
           type: integer
           title: Max Concurrency
+        model_slug:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Slug
+        gpu_uuid:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gpu Uuid
+        worker_rss_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Worker Rss Mib
+        ram_resident_estimate_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ram Resident Estimate Mib
+        vram_resident_estimate_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Vram Resident Estimate Mib
+        ram_committed_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ram Committed Mib
+        vram_committed_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Vram Committed Mib
+        auto_vram:
+          type: boolean
+          title: Auto Vram
+          default: false
+        evictable:
+          type: boolean
+          title: Evictable
+          default: false
+        idle_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idle Token
       type: object
       required:
       - id
@@ -577,6 +672,11 @@ components:
       title: ModelStatus
     ProcessStatus:
       properties:
+        resource_contract_version:
+          type: integer
+          const: 1
+          title: Resource Contract Version
+          default: 1
         models:
           items:
             $ref: '#/components/schemas/ModelStatus'

@@ -4,6 +4,8 @@ from typing import Any, TypeVar, Union, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 T = TypeVar("T", bound="GPUStatus")
 
 
@@ -17,6 +19,7 @@ class GPUStatus:
         memory_free_mib (Union[None, int]):
         memory_total_mib (Union[None, int]):
         utilization_percent (Union[None, int]):
+        uuid (Union[None, Unset, str]):
     """
 
     index: int
@@ -25,6 +28,7 @@ class GPUStatus:
     memory_free_mib: Union[None, int]
     memory_total_mib: Union[None, int]
     utilization_percent: Union[None, int]
+    uuid: Union[None, Unset, str] = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -44,6 +48,12 @@ class GPUStatus:
         utilization_percent: Union[None, int]
         utilization_percent = self.utilization_percent
 
+        uuid: Union[None, Unset, str]
+        if isinstance(self.uuid, Unset):
+            uuid = UNSET
+        else:
+            uuid = self.uuid
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -56,6 +66,8 @@ class GPUStatus:
                 "utilization_percent": utilization_percent,
             }
         )
+        if uuid is not UNSET:
+            field_dict["uuid"] = uuid
 
         return field_dict
 
@@ -94,6 +106,15 @@ class GPUStatus:
 
         utilization_percent = _parse_utilization_percent(d.pop("utilization_percent"))
 
+        def _parse_uuid(data: object) -> Union[None, Unset, str]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, str], data)
+
+        uuid = _parse_uuid(d.pop("uuid", UNSET))
+
         gpu_status = cls(
             index=index,
             name=name,
@@ -101,6 +122,7 @@ class GPUStatus:
             memory_free_mib=memory_free_mib,
             memory_total_mib=memory_total_mib,
             utilization_percent=utilization_percent,
+            uuid=uuid,
         )
 
         gpu_status.additional_properties = d

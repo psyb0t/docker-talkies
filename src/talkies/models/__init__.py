@@ -62,7 +62,7 @@ def build_backends(registry: dict[str, dict], device: str) -> dict[str, Any]:
     for model_id, entry in registry.items():
         executor = entry.get("executor", "whisper")
         repo = entry["repo"]
-        model_path = config.MODELS_DIR / model_id
+        model_path = config.MODELS_DIR / entry.get("model_slug", model_id)
         if executor == "whisper":
             whisper_backend = WhisperBackend(
                 model_id=model_id,

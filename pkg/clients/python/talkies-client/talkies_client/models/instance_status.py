@@ -8,6 +8,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.gpu_status import GPUStatus
+    from ..models.memory_status import MemoryStatus
     from ..models.model_status import ModelStatus
 
 
@@ -23,6 +24,9 @@ class InstanceStatus:
         device (Union[None, Unset, str]):
         models (Union[Unset, list['ModelStatus']]):
         gpus (Union[Unset, list['GPUStatus']]):
+        scheduler_gpu_uuid (Union[None, Unset, str]):
+        ram (Union[Unset, MemoryStatus]):
+        vram (Union[Unset, MemoryStatus]):
     """
 
     replica_id: str
@@ -30,6 +34,9 @@ class InstanceStatus:
     device: Union[None, Unset, str] = UNSET
     models: Union[Unset, list["ModelStatus"]] = UNSET
     gpus: Union[Unset, list["GPUStatus"]] = UNSET
+    scheduler_gpu_uuid: Union[None, Unset, str] = UNSET
+    ram: Union[Unset, "MemoryStatus"] = UNSET
+    vram: Union[Unset, "MemoryStatus"] = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -57,6 +64,20 @@ class InstanceStatus:
                 gpus_item = gpus_item_data.to_dict()
                 gpus.append(gpus_item)
 
+        scheduler_gpu_uuid: Union[None, Unset, str]
+        if isinstance(self.scheduler_gpu_uuid, Unset):
+            scheduler_gpu_uuid = UNSET
+        else:
+            scheduler_gpu_uuid = self.scheduler_gpu_uuid
+
+        ram: Union[Unset, dict[str, Any]] = UNSET
+        if not isinstance(self.ram, Unset):
+            ram = self.ram.to_dict()
+
+        vram: Union[Unset, dict[str, Any]] = UNSET
+        if not isinstance(self.vram, Unset):
+            vram = self.vram.to_dict()
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -71,12 +92,19 @@ class InstanceStatus:
             field_dict["models"] = models
         if gpus is not UNSET:
             field_dict["gpus"] = gpus
+        if scheduler_gpu_uuid is not UNSET:
+            field_dict["scheduler_gpu_uuid"] = scheduler_gpu_uuid
+        if ram is not UNSET:
+            field_dict["ram"] = ram
+        if vram is not UNSET:
+            field_dict["vram"] = vram
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.gpu_status import GPUStatus
+        from ..models.memory_status import MemoryStatus
         from ..models.model_status import ModelStatus
 
         d = dict(src_dict)
@@ -107,12 +135,38 @@ class InstanceStatus:
 
             gpus.append(gpus_item)
 
+        def _parse_scheduler_gpu_uuid(data: object) -> Union[None, Unset, str]:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(Union[None, Unset, str], data)
+
+        scheduler_gpu_uuid = _parse_scheduler_gpu_uuid(d.pop("scheduler_gpu_uuid", UNSET))
+
+        _ram = d.pop("ram", UNSET)
+        ram: Union[Unset, MemoryStatus]
+        if isinstance(_ram, Unset):
+            ram = UNSET
+        else:
+            ram = MemoryStatus.from_dict(_ram)
+
+        _vram = d.pop("vram", UNSET)
+        vram: Union[Unset, MemoryStatus]
+        if isinstance(_vram, Unset):
+            vram = UNSET
+        else:
+            vram = MemoryStatus.from_dict(_vram)
+
         instance_status = cls(
             replica_id=replica_id,
             reachable=reachable,
             device=device,
             models=models,
             gpus=gpus,
+            scheduler_gpu_uuid=scheduler_gpu_uuid,
+            ram=ram,
+            vram=vram,
         )
 
         instance_status.additional_properties = d

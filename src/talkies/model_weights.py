@@ -195,9 +195,11 @@ def main() -> None:
     if options.model is not None:
         if options.model not in registry:
             parser.error("model is unavailable")
-        download_model(config.MODELS_DIR, options.model, registry[options.model])
+        entry = registry[options.model]
+        download_model(config.MODELS_DIR, entry.get("model_slug", options.model), entry)
         return
-    for slug, entry in registry.items():
+    entries = {entry.get("model_slug", slug): entry for slug, entry in registry.items()}
+    for slug, entry in entries.items():
         download_model(config.MODELS_DIR, slug, entry)
 
 

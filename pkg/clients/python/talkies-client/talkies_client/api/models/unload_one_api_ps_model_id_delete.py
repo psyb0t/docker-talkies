@@ -13,6 +13,7 @@ def _get_kwargs(
     model_id: str,
     *,
     replica_id: Union[None, Unset, str] = UNSET,
+    idle_token: Union[None, Unset, str] = UNSET,
 ) -> dict[str, Any]:
     params: dict[str, Any] = {}
 
@@ -22,6 +23,13 @@ def _get_kwargs(
     else:
         json_replica_id = replica_id
     params["replica_id"] = json_replica_id
+
+    json_idle_token: Union[None, Unset, str]
+    if isinstance(idle_token, Unset):
+        json_idle_token = UNSET
+    else:
+        json_idle_token = idle_token
+    params["idle_token"] = json_idle_token
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -66,15 +74,17 @@ def sync_detailed(
     *,
     client: Union[AuthenticatedClient, Client],
     replica_id: Union[None, Unset, str] = UNSET,
+    idle_token: Union[None, Unset, str] = UNSET,
 ) -> Response[Union[Any, HTTPValidationError]]:
     """Unload a model
 
      Release the loaded model with the given ID. A model with active inference requests cannot be
-    unloaded.
+    unloaded. Pass the idle_token from GET /api/ps to reject a stale eviction decision.
 
     Args:
         model_id (str):
         replica_id (Union[None, Unset, str]):
+        idle_token (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -87,6 +97,7 @@ def sync_detailed(
     kwargs = _get_kwargs(
         model_id=model_id,
         replica_id=replica_id,
+        idle_token=idle_token,
     )
 
     response = client.get_httpx_client().request(
@@ -101,15 +112,17 @@ def sync(
     *,
     client: Union[AuthenticatedClient, Client],
     replica_id: Union[None, Unset, str] = UNSET,
+    idle_token: Union[None, Unset, str] = UNSET,
 ) -> Optional[Union[Any, HTTPValidationError]]:
     """Unload a model
 
      Release the loaded model with the given ID. A model with active inference requests cannot be
-    unloaded.
+    unloaded. Pass the idle_token from GET /api/ps to reject a stale eviction decision.
 
     Args:
         model_id (str):
         replica_id (Union[None, Unset, str]):
+        idle_token (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,6 +136,7 @@ def sync(
         model_id=model_id,
         client=client,
         replica_id=replica_id,
+        idle_token=idle_token,
     ).parsed
 
 
@@ -131,15 +145,17 @@ async def asyncio_detailed(
     *,
     client: Union[AuthenticatedClient, Client],
     replica_id: Union[None, Unset, str] = UNSET,
+    idle_token: Union[None, Unset, str] = UNSET,
 ) -> Response[Union[Any, HTTPValidationError]]:
     """Unload a model
 
      Release the loaded model with the given ID. A model with active inference requests cannot be
-    unloaded.
+    unloaded. Pass the idle_token from GET /api/ps to reject a stale eviction decision.
 
     Args:
         model_id (str):
         replica_id (Union[None, Unset, str]):
+        idle_token (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -152,6 +168,7 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         model_id=model_id,
         replica_id=replica_id,
+        idle_token=idle_token,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -164,15 +181,17 @@ async def asyncio(
     *,
     client: Union[AuthenticatedClient, Client],
     replica_id: Union[None, Unset, str] = UNSET,
+    idle_token: Union[None, Unset, str] = UNSET,
 ) -> Optional[Union[Any, HTTPValidationError]]:
     """Unload a model
 
      Release the loaded model with the given ID. A model with active inference requests cannot be
-    unloaded.
+    unloaded. Pass the idle_token from GET /api/ps to reject a stale eviction decision.
 
     Args:
         model_id (str):
         replica_id (Union[None, Unset, str]):
+        idle_token (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,5 +206,6 @@ async def asyncio(
             model_id=model_id,
             client=client,
             replica_id=replica_id,
+            idle_token=idle_token,
         )
     ).parsed

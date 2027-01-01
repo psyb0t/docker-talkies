@@ -47,15 +47,33 @@ class ModelStatus(BaseModel):
     active_streams: int
     pending_reservations: int
     max_concurrency: int
+    model_slug: str | None = None
+    gpu_uuid: str | None = None
+    worker_rss_mib: int | None = None
+    ram_resident_estimate_mib: int | None = None
+    vram_resident_estimate_mib: int | None = None
+    ram_committed_mib: int | None = None
+    vram_committed_mib: int | None = None
+    auto_vram: bool = False
+    evictable: bool = False
+    idle_token: str | None = None
 
 
 class GPUStatus(BaseModel):
     index: int
+    uuid: str | None = None
     name: str
     memory_used_mib: int | None
     memory_free_mib: int | None
     memory_total_mib: int | None
     utilization_percent: int | None
+
+
+class MemoryStatus(BaseModel):
+    budget_mib: int | None = None
+    headroom_mib: int = 0
+    committed_mib: int | None = None
+    available_mib: int | None = None
 
 
 class InstanceStatus(BaseModel):
@@ -64,9 +82,13 @@ class InstanceStatus(BaseModel):
     device: str | None = None
     models: list[ModelStatus] = Field(default_factory=list)
     gpus: list[GPUStatus] = Field(default_factory=list)
+    scheduler_gpu_uuid: str | None = None
+    ram: MemoryStatus = Field(default_factory=MemoryStatus)
+    vram: MemoryStatus = Field(default_factory=MemoryStatus)
 
 
 class ProcessStatus(BaseModel):
+    resource_contract_version: Literal[1] = 1
     models: list[ModelStatus]
     instances: list[InstanceStatus]
 
@@ -99,16 +121,26 @@ def _control_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=_CONTROL_TIMEOUT, trust_env=False)
 
 
-async def reserve_remote(model: str, kind: Kind) -> RemoteSlot | None:
+async def reserve_remote(
+    model: str,
+    kind: Kind,
+    *,
+    warm_only: bool = False,
+    model_slug: str | None = None,
+    device: str | None = None,
+) -> RemoteSlot | None:
     if not config.REPLICAS:
         return None
+    request: dict[str, Any] = {"model": model, "kind": kind}
+    if model_slug is not None:
+        request.update(model_slug=model_slug, device=device, warm_only=warm_only)
     async with _control_client() as client:
         for peer_id, origin in config.REPLICAS.items():
             try:
                 response = await client.post(
                     origin + _RESERVE,
                     headers=peer_headers(),
-                    json={"model": model, "kind": kind},
+                    json=request,
                 )
                 if response.status_code in _CAPACITY_STATUSES:
                     continue
@@ -166,14 +198,22 @@ async def peer_status(peer_id: str, origin: str) -> InstanceStatus:
     return InstanceStatus(replica_id=peer_id, reachable=False)
 
 
-async def peer_unload(origin: str, model_id: str, peer_id: str) -> Response:
+async def peer_unload(
+    origin: str,
+    model_id: str,
+    peer_id: str,
+    idle_token: str | None = None,
+) -> Response:
     from urllib.parse import quote
 
+    params = {"replica_id": peer_id}
+    if idle_token is not None:
+        params["idle_token"] = idle_token
     async with _control_client() as client:
         try:
             response = await client.delete(
                 origin + "/api/ps/" + quote(model_id, safe=""),
-                params={"replica_id": peer_id},
+                params=params,
                 headers=peer_headers(),
             )
         except httpx.HTTPError as exc:
@@ -376,17 +416,17 @@ _gpu_sample_at = float("-inf")
 _GPU_CACHE_SECONDS = 2.0
 
 
-async def gpu_status() -> list[GPUStatus]:
+async def gpu_status(*, fresh: bool = False) -> list[GPUStatus]:
     global _gpu_sample_at, _gpu_data
     async with _gpu_lock:
-        if time.monotonic() - _gpu_sample_at < _GPU_CACHE_SECONDS:
+        if not fresh and time.monotonic() - _gpu_sample_at < _GPU_CACHE_SECONDS:
             return _gpu_data
         process = None
         try:
             process = await asyncio.create_subprocess_exec(
                 "nvidia-smi",
                 (
-                    "--query-gpu=index,name,memory.used,memory.free,"
+                    "--query-gpu=index,uuid,name,memory.used,memory.free,"
                     "memory.total,utilization.gpu"
                 ),
                 "--format=csv,noheader,nounits",
@@ -400,12 +440,13 @@ async def gpu_status() -> list[GPUStatus]:
                     GPUStatus(
                         index=int(index),
                         name=name,
+                        uuid=uuid,
                         memory_used_mib=_metric(used),
                         memory_free_mib=_metric(free),
                         memory_total_mib=_metric(total),
                         utilization_percent=_metric(utilization),
                     )
-                    for index, name, used, free, total, utilization in rows
+                    for index, uuid, name, used, free, total, utilization in rows
                 ]
                 if process.returncode == 0
                 else []

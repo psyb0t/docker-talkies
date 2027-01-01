@@ -62,6 +62,83 @@ repeated slugs fail startup. Each model keeps its own concurrency limit and
 idle timeout. Plan RAM or VRAM for all listed models you will use together.
 An empty setting keeps inference exclusive to one model at a time.
 
+## Memory scheduler
+
+Set `TALKIES_SCHEDULER_FILE` to an absolute file path inside the container.
+For example, save `scheduler.json` in the mounted data directory and set
+`TALKIES_SCHEDULER_FILE=/data/scheduler.json` in `talkies.env`. The file names
+every enabled model instance and replaces `TALKIES_ENABLED_MODELS`,
+`TALKIES_MODEL_CONCURRENCY`, `TALKIES_MODEL_MAX_CONCURRENCY`, and
+`TALKIES_PARALLEL_MODELS` for that server. Leave it unset to use those settings.
+
+```json
+{
+  "ram_budget_mib": 8192,
+  "ram_headroom_mib": 1024,
+  "vram_budget_mib": 8192,
+  "vram_headroom_mib": 1024,
+  "instances": {
+    "whisper-background": {
+      "model": "whisper-large-v3-turbo",
+      "device": "cpu",
+      "ram": {"resident_mib": 2048, "peak_mib": 3072}
+    },
+    "whisper-fast": {
+      "model": "whisper-large-v3-turbo",
+      "device": "cuda",
+      "ram": {"resident_mib": 1024, "peak_mib": 2048},
+      "vram": {"resident_mib": 2048, "peak_mib": 4096}
+    }
+  }
+}
+```
+
+The numbers illustrate the file format. Measure your worker's memory after
+warmup and at peak during cold load and representative inference before
+setting a production profile. Run those measurements in isolation and
+include the largest inputs you plan to serve. Identical registry slugs
+share a weight directory. Each named instance owns a separate worker.
+
+| Field | Meaning |
+| --- | --- |
+| `ram_budget_mib` | Required total RAM budget for model workers, including CUDA workers |
+| `vram_budget_mib` | Required when any configured instance uses CUDA |
+| `ram_headroom_mib`, `vram_headroom_mib` | Leave this much measured memory available, default zero |
+| `gpu_uuid` | NVIDIA GPU UUID. Required when more than one GPU is visible. Run a Talkies instance per GPU to pool several GPUs. |
+| `instances` | Map of API model IDs to entries with `model`, `device`, `ram`, and `vram` for CUDA only |
+| `concurrency` | Active slots for this instance, default one. Chatterbox and Qwen3 TTS require one slot in scheduler mode. |
+| `resident_mib` | Estimated memory after warmup while the worker is idle |
+| `peak_mib` | Estimated maximum during cold load or one request. Extra concurrent slots reserve the peak minus resident amount per slot. |
+
+A CUDA server can serve CPU and CUDA instances together. The scheduler uses
+Linux available RAM, the cgroup v2 memory limit when available, and free
+VRAM from NVIDIA for admission. These are scheduling budgets. Docker's
+memory limit provides a separate hard RAM ceiling. Other GPU processes can
+allocate between samples.
+
+### Unprofiled CUDA loads
+
+Set `"auto_vram": true` on a CUDA instance and omit its `vram` profile.
+Keep its `ram` profile. The scheduler requires a finite cgroup v2 memory
+limit, positive `ram_headroom_mib`, and room under that limit for the RAM
+budget plus headroom. It also requires a GPU budget. In auto mode the VRAM
+budget is checked against total device use, including other processes.
+
+An auto instance takes one slot and runs exclusively with respect to other
+CUDA work in that Talkies instance. CPU work can still overlap. Talkies
+checks free VRAM before loading and again once the worker has loaded.
+After a CUDA allocation failure it stops the failed worker, checks free
+memory, and can retry once after evicting an idle CUDA worker. The master
+can use a warm replica before evicting locally. It returns 429 when it
+cannot load safely. Active workers are never evicted.
+
+A VRAM snapshot cannot reserve memory against other processes. Auto mode
+handles identifiable CUDA failures during model load. It does not replay
+inference or streams. Executors whose load failures cannot reliably be
+classified at that boundary, including IndexTTS, Zonos3 and parakeet.cpp,
+require a measured profile. Use measured profiles for overlapping CUDA
+workloads.
+
 ## Replicas
 
 | Variable | Default | Meaning |
@@ -113,6 +190,15 @@ unbounded inference queue. Invalid, duplicate, unknown, or disabled model slugs
 in the override fail startup.
 
 ## Logging
+
+`TALKIES_LOG_DIR` sets the base directory for persistent server logs.
+It defaults to `$TALKIES_DATA_DIR/logs`. Talkies adds the instance ID as a
+subdirectory and appends JSON lines to `talkies-YYYY-MM-DD.jsonl` using
+UTC dates. It keeps seven UTC calendar days, including today. It removes
+older daily logs at startup and at the day boundary. Mount the base
+directory to keep logs across container recreation. Stdout logging is
+also available.
+
 
 `TALKIES_LOG_LEVEL` defaults to `info`; `LOG_LEVEL` is a fallback. User-facing
 levels are `debug`, `info`, `warn`, `error`, and `fatal`; `warning` and

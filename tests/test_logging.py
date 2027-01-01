@@ -96,3 +96,31 @@ def test_configure_info_no_pii_warning(monkeypatch, capsys):
     mod.configure()
     out = capsys.readouterr().out
     assert "PII" not in out
+
+
+def test_daily_file_handler_keeps_seven_utc_days(tmp_path):
+    import json
+    import logging
+    from datetime import datetime, timedelta, timezone
+
+    from talkies.logging import DailyFileHandler, JsonFormatter
+
+    today = datetime.now(timezone.utc).date()
+    old = tmp_path / f"talkies-{today - timedelta(days=7)}.jsonl"
+    retained = tmp_path / f"talkies-{today - timedelta(days=6)}.jsonl"
+    unrelated = tmp_path / "other.jsonl"
+    for path in (old, retained, unrelated):
+        path.write_text("test data")
+
+    handler = DailyFileHandler(tmp_path)
+    handler.setFormatter(JsonFormatter())
+    record = logging.LogRecord("talkies.server", logging.INFO, __file__, 1, "loaded", (), None)
+    record.event = "scheduler_model_load_finished"
+    handler.handle(record)
+    handler.close()
+
+    assert not old.exists()
+    assert retained.exists() and unrelated.exists()
+    daily = tmp_path / f"talkies-{today}.jsonl"
+    assert json.loads(daily.read_text())["event"] == "scheduler_model_load_finished"
+    assert daily.stat().st_mode & 0o777 == 0o600

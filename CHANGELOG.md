@@ -4,6 +4,25 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.27.0. 2027-01-01
+
+Schedule named CPU and CUDA model instances within memory budgets.
+
+### Added
+
+- Configure model names, device placement and RAM and VRAM budgets with
+  `TALKIES_SCHEDULER_FILE`. The scheduler tries a warm replica before
+  evicting an idle local worker.
+- Enable `auto_vram` for supported CUDA cold loads without a measured VRAM
+  profile. A failed trial can evict an idle worker and retry once. Auto mode
+  requires a RAM profile, headroom and a hard container memory limit.
+- Report memory budgets, GPU identities and per-model status in `/api/ps`.
+  Pass an idle token to unload a model only if its idle state still matches.
+- Write JSON logs by UTC day for each instance and keep seven days of
+  load, eviction, retry and routing events.
+- Provide a CUDA tailnet launcher in `docker-compose.yaml.example`.
+  Copy it to the ignored `docker-compose.yaml` for local configuration.
+
 ## v0.26.0. 2027-01-01
 
 Route inference to replicas when the local scheduler is busy.

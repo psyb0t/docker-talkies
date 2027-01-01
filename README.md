@@ -52,6 +52,8 @@ for first boot and authentication.
 
 For Docker Compose with a private Tailscale or Headscale sidecar, see
 [Run on a tailnet](https://psyb0t.github.io/docker-talkies/operations/#run-on-a-tailnet).
+For a CUDA master with native overflow routing, see
+[Run with replicas](https://psyb0t.github.io/docker-talkies/operations/#run-with-replicas).
 
 ## What it provides
 

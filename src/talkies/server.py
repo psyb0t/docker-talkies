@@ -42,6 +42,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Query,
     Request,
     UploadFile,
     WebSocket,
@@ -55,7 +56,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from . import __version__, config
 from . import downloads as downloads_mod
 from . import files as files_mod
-from . import replicas
+from . import replicas, scheduler
 from . import tts as tts_mod
 from .asr_streaming import (
     EVENT_CANCEL,
@@ -80,8 +81,9 @@ from .audio import (
     to_wav_16k_split_lr,
 )
 from .auth import BearerAuthMiddleware
-from .errors import ModelAdmissionError
+from .errors import CudaOutOfMemoryError, ModelAdmissionError
 from .logging import configure as configure_logging
+from .logging import maintain_daily_logs
 from .mcp_server import build_mcp_server
 from .model_weights import weights_cached
 from .model_workers import WorkerBackend, isolate_models
@@ -127,6 +129,14 @@ def _resolve_device(req: str) -> str:
 
 REGISTRY = config.load_registry()
 DEVICE = _resolve_device(config.DEVICE)
+if (
+    config.SCHEDULER
+    and any(
+        item.device == scheduler.CUDA for item in config.SCHEDULER.instances.values()
+    )
+    and not DEVICE.startswith(scheduler.CUDA)
+):
+    raise ValueError("CUDA scheduler instances require a CUDA Talkies server")
 BACKENDS = isolate_models(REGISTRY, DEVICE)
 
 _STREAM_CLOSE_NORMAL = 1000
@@ -144,7 +154,9 @@ async def _ensure_weights(model: str) -> None:
     if config.MODEL_DOWNLOAD != "on-demand":
         return
     entry = REGISTRY[model]
-    if await asyncio.to_thread(weights_cached, config.MODELS_DIR / model, entry):
+    if await asyncio.to_thread(
+        weights_cached, config.MODELS_DIR / entry.get("model_slug", model), entry
+    ):
         return
     env = dict(os.environ)
     env.pop("HF_HUB_OFFLINE", None)
@@ -163,6 +175,13 @@ _model_lock = asyncio.Lock()
 _active_requests: dict[str, int] = {}
 _active_streams: dict[str, int] = {}
 _reservations: dict[str, replicas.Reservation] = {}
+_idle_tokens: dict[str, str] = {}
+_RESOURCE_CAPACITY = "insufficient_memory"
+_RESOURCE_TELEMETRY = "memory_telemetry_unavailable"
+_EVICTION_REQUIRED = "idle_eviction_required"
+_AUTO_OOM = "auto_vram_out_of_memory"
+_CUDA_DRAIN_SECONDS = 2.0
+_CUDA_DRAIN_POLL_SECONDS = 0.1
 
 
 def _active_stream_count(model_id: str | None = None) -> int:
@@ -180,6 +199,12 @@ def _active_request_count(model_id: str | None = None) -> int:
 def _models_conflict(model_id: str, sibling_id: str) -> bool:
     if model_id == sibling_id:
         return False
+    if settings := config.SCHEDULER:
+        model = settings.instances[model_id]
+        sibling = settings.instances[sibling_id]
+        return model.device == sibling.device == scheduler.CUDA and (
+            model.auto_vram or sibling.auto_vram
+        )
     return (
         model_id not in config.PARALLEL_MODELS
         or sibling_id not in config.PARALLEL_MODELS
@@ -211,7 +236,14 @@ def _check_capacity(model_id: str, streaming: bool) -> None:
         )
     limit = int(REGISTRY[model_id]["max_concurrency"])
     pending = sum(r.model == model_id for r in _reservations.values())
-    if _active_request_count(model_id) + pending >= limit:
+    occupied_slots = _active_request_count(model_id) + pending
+    if config.SCHEDULER and occupied_slots and not BACKENDS[model_id].loaded():
+        raise ModelAdmissionError(
+            "connection_limit" if streaming else "model_capacity",
+            "model is still loading",
+            429,
+        )
+    if occupied_slots >= limit:
         raise ModelAdmissionError(
             "connection_limit" if streaming else "model_capacity",
             f"model concurrency limit reached ({limit})",
@@ -219,13 +251,100 @@ def _check_capacity(model_id: str, streaming: bool) -> None:
         )
 
 
+def _allocation(model_id: str) -> scheduler.Allocation:
+    assert config.SCHEDULER is not None
+    backend = BACKENDS[model_id]
+    reserved = sum(slot.model == model_id for slot in _reservations.values())
+    return scheduler.Allocation(
+        model_id,
+        config.SCHEDULER.instances[model_id],
+        backend.loaded(),
+        _active_request_count(model_id) + reserved,
+        backend.last_used_secs_ago(),
+    )
+
+
+def _scheduler_gpu(gpus: list[replicas.GPUStatus]) -> replicas.GPUStatus | None:
+    assert config.SCHEDULER is not None
+    gpu_uuid = config.SCHEDULER.gpu_uuid
+    if gpu_uuid:
+        return next((gpu for gpu in gpus if gpu.uuid == gpu_uuid), None)
+    return gpus[0] if len(gpus) == 1 else None
+
+
+async def _admit_memory(model_id: str, *, evict: bool) -> None:
+    settings = config.SCHEDULER
+    if settings is None:
+        return
+    limits = scheduler.Memory(settings.ram_budget_mib, settings.vram_budget_mib or 0)
+    placement = settings.instances[model_id]
+    attempted: set[str] = set()
+    while True:
+        allocations = [_allocation(name) for name in BACKENDS]
+        target = next(item for item in allocations if item.name == model_id)
+        ram = scheduler.ram_available_mib()
+        gpu = (
+            _scheduler_gpu(await replicas.gpu_status(fresh=True))
+            if placement.device == scheduler.CUDA
+            else None
+        )
+        vram = gpu.memory_free_mib if gpu is not None else None
+        if ram is None or (placement.device == scheduler.CUDA and vram is None):
+            raise ModelAdmissionError(
+                _RESOURCE_TELEMETRY, "required memory telemetry is unavailable", 503
+            )
+        vram_available = (vram or 0) - settings.vram_headroom_mib
+        if placement.auto_vram and target.loaded:
+            assert settings.vram_budget_mib is not None
+            if gpu is None or gpu.memory_used_mib is None:
+                raise ModelAdmissionError(
+                    _RESOURCE_TELEMETRY, "required CUDA telemetry is unavailable", 503
+                )
+            vram_available = min(
+                vram_available, settings.vram_budget_mib - gpu.memory_used_mib - 1
+            )
+        available = scheduler.Memory(ram - settings.ram_headroom_mib, vram_available)
+        plan = scheduler.eviction_plan(target, allocations, limits, available)
+        if plan == []:
+            return
+        if not plan or plan[0] in attempted:
+            missing = scheduler.shortage(target, allocations, limits, available)
+            limited = (
+                "RAM and VRAM"
+                if missing.ram and missing.vram
+                else ("RAM" if missing.ram else "VRAM")
+            )
+            raise ModelAdmissionError(
+                _RESOURCE_CAPACITY, f"insufficient {limited} for this model", 429
+            )
+        if not evict:
+            raise ModelAdmissionError(
+                _EVICTION_REQUIRED, "this request needs an idle model evicted", 429
+            )
+        victim = plan[0]
+        attempted.add(victim)
+        _scheduler_event(
+            "scheduler_idle_eviction",
+            victim,
+            requested_model_id=model_id,
+            reason=_RESOURCE_CAPACITY,
+        )
+        with CancelScope(shield=True):
+            await BACKENDS[victim].unload()
+        _idle_tokens.pop(victim, None)
+
+
 async def _activate_model(model_id: str, streaming: bool) -> None:
-    siblings = [
-        backend
-        for sibling_id, backend in BACKENDS.items()
-        if _models_conflict(model_id, sibling_id)
-        and (backend.loaded() or isinstance(backend, WorkerBackend))
-    ]
+    siblings = (
+        []
+        if config.SCHEDULER
+        else [
+            backend
+            for sibling_id, backend in BACKENDS.items()
+            if _models_conflict(model_id, sibling_id)
+            and (backend.loaded() or isinstance(backend, WorkerBackend))
+        ]
+    )
     if siblings:
         # Keep the scheduler closed until every eviction finishes, even when
         # one sibling fails or the caller disconnects during eviction.
@@ -241,14 +360,21 @@ async def _activate_model(model_id: str, streaming: bool) -> None:
         for outcome in outcomes:
             if isinstance(outcome, BaseException):
                 raise outcome
+    _idle_tokens[model_id] = secrets.token_urlsafe(18)
     _active_requests[model_id] = _active_request_count(model_id) + 1
     if streaming:
         _active_streams[model_id] = _active_stream_count(model_id) + 1
 
 
-async def _reserve_model(model_id: str, *, streaming: bool = False) -> None:
+async def _reserve_model(
+    model_id: str,
+    *,
+    streaming: bool = False,
+    evict: bool = True,
+) -> None:
     async with _model_lock:
         _check_capacity(model_id, streaming)
+        await _admit_memory(model_id, evict=evict)
         await _activate_model(model_id, streaming)
 
 
@@ -261,16 +387,257 @@ async def _claim_model(model_id: str, kind: replicas.Kind, token: str) -> None:
                 "model_busy", "invalid or expired model reservation", 409
             )
         del _reservations[token]
+        await _admit_memory(model_id, evict=False)
         await _activate_model(model_id, kind == "stream")
 
 
-async def _admit(model_id: str, kind: replicas.Kind, token: str | None) -> None:
+def _scheduler_event(event: str, model_id: str, **fields: Any) -> None:
+    log.info(
+        event,
+        extra={
+            "event": event,
+            "model_id": model_id,
+            "instance_id": config.INSTANCE_ID,
+            **fields,
+        },
+    )
+
+
+async def _auto_gpu_sample() -> replicas.GPUStatus:
+    settings = config.SCHEDULER
+    assert settings is not None
+    gpu = _scheduler_gpu(await replicas.gpu_status(fresh=True))
+    if gpu is None or gpu.memory_free_mib is None or gpu.memory_used_mib is None:
+        raise ModelAdmissionError(
+            _RESOURCE_TELEMETRY, "required CUDA telemetry is unavailable", 503
+        )
+    return gpu
+
+
+def _auto_vram_room(gpu: replicas.GPUStatus) -> bool:
+    settings = config.SCHEDULER
+    assert settings is not None and settings.vram_budget_mib is not None
+    assert gpu.memory_free_mib is not None and gpu.memory_used_mib is not None
+    # Without a model profile, conservatively apply the cap to total device use.
+    return (
+        gpu.memory_used_mib < settings.vram_budget_mib
+        and gpu.memory_free_mib > settings.vram_headroom_mib
+    )
+
+
+async def _await_cuda_release(baseline: replicas.GPUStatus) -> None:
+    deadline = time.monotonic() + _CUDA_DRAIN_SECONDS
+    assert baseline.memory_free_mib is not None
+    while True:
+        sample = await _auto_gpu_sample()
+        assert sample.memory_free_mib is not None
+        if sample.memory_free_mib >= baseline.memory_free_mib:
+            return
+        if time.monotonic() >= deadline:
+            return
+        await asyncio.sleep(_CUDA_DRAIN_POLL_SECONDS)
+
+
+async def _evict_for_cuda_retry(model_id: str) -> bool:
+    async with _model_lock:
+        _purge_reservations()
+        candidates = [
+            allocation
+            for name in BACKENDS
+            if name != model_id
+            and (allocation := _allocation(name)).evictable
+            and allocation.placement.device == scheduler.CUDA
+        ]
+        if not candidates:
+            return False
+        victim = max(candidates, key=lambda item: item.idle_seconds or 0)
+        _scheduler_event(
+            "scheduler_idle_eviction",
+            victim.name,
+            reason=_AUTO_OOM,
+            requested_model_id=model_id,
+        )
+        await BACKENDS[victim.name].unload()
+        _idle_tokens.pop(victim.name, None)
+        return True
+
+
+async def _prepare_managed_model(
+    model_id: str,
+    *,
+    retry_oom: bool,
+    previous_oom: bool = False,
+) -> None:
+    settings = config.SCHEDULER
+    backend = BACKENDS[model_id]
+    if settings is None or backend.loaded():
+        return
+    placement = settings.instances[model_id]
+    await _ensure_weights(model_id)
+    if previous_oom and not await _evict_for_cuda_retry(model_id):
+        raise ModelAdmissionError(
+            _AUTO_OOM, "CUDA memory is exhausted and no idle worker can be evicted", 429
+        )
+    attempt = 2 if previous_oom else 1
+    while True:
+        before = await _auto_gpu_sample() if placement.auto_vram else None
+        _scheduler_event(
+            "scheduler_model_load_started",
+            model_id,
+            device=placement.device,
+            auto_vram=placement.auto_vram,
+            attempt=attempt,
+            vram_free_mib=before.memory_free_mib if before else None,
+            ram_available_mib=scheduler.ram_available_mib(),
+        )
+        try:
+            if before is not None and not _auto_vram_room(before):
+                raise CudaOutOfMemoryError("GPU is already at its memory threshold")
+            await backend.get_model()
+            after = await _auto_gpu_sample() if placement.auto_vram else None
+            if after is not None and not _auto_vram_room(after):
+                raise CudaOutOfMemoryError(
+                    "model load crossed the GPU memory threshold"
+                )
+        except CudaOutOfMemoryError as exc:
+            _scheduler_event(
+                "scheduler_cuda_capacity", model_id, attempt=attempt, reason=str(exc)
+            )
+            with CancelScope(shield=True):
+                await backend.unload()
+                if before is not None:
+                    await _await_cuda_release(before)
+            if (
+                placement.auto_vram
+                and retry_oom
+                and attempt == 1
+                and await _evict_for_cuda_retry(model_id)
+            ):
+                attempt += 1
+                continue
+            code = (
+                _AUTO_OOM
+                if placement.auto_vram and attempt == 1
+                else _RESOURCE_CAPACITY
+            )
+            raise ModelAdmissionError(
+                code, "insufficient CUDA memory to load this model", 429
+            ) from exc
+        except BaseException as exc:
+            _scheduler_event(
+                "scheduler_model_load_failed",
+                model_id,
+                attempt=attempt,
+                error_type=type(exc).__name__,
+            )
+            with CancelScope(shield=True):
+                await backend.unload()
+            if isinstance(exc, FileNotFoundError):
+                raise ModelAdmissionError(
+                    "model_unavailable", "model files are unavailable", 503
+                ) from exc
+            raise
+        _scheduler_event(
+            "scheduler_model_load_finished",
+            model_id,
+            device=placement.device,
+            attempt=attempt,
+            vram_free_mib=after.memory_free_mib if after else None,
+        )
+        return
+
+
+async def _ready_local(
+    model_id: str,
+    *,
+    streaming: bool,
+    evict: bool = True,
+    previous_oom: bool = False,
+) -> None:
+    await _reserve_model(model_id, streaming=streaming, evict=evict)
+    try:
+        await _prepare_managed_model(
+            model_id, retry_oom=evict, previous_oom=previous_oom
+        )
+    except BaseException:
+        await _release_model(model_id, streaming=streaming)
+        raise
+
+
+async def _admit(
+    model_id: str,
+    kind: replicas.Kind,
+    token: str | None,
+) -> replicas.RemoteSlot | None:
+    streaming = kind == "stream"
     if token is not None:
         await _claim_model(model_id, kind, token)
-    elif kind == "stream":
-        await _reserve_model(model_id, streaming=True)
+        try:
+            await _prepare_managed_model(model_id, retry_oom=True)
+        except BaseException:
+            await _release_model(model_id, streaming=streaming)
+            raise
+        return None
+    settings = config.SCHEDULER
+    if settings is None or not config.REPLICAS:
+        try:
+            await _ready_local(model_id, streaming=streaming)
+        except ModelAdmissionError as error:
+            if settings is not None:
+                _scheduler_event("scheduler_refused", model_id, reason=error.code)
+            raise
+        return None
+    placement = settings.instances[model_id]
+    try:
+        await _ready_local(model_id, streaming=streaming, evict=False)
+    except ModelAdmissionError as error:
+        local_error = error
     else:
-        await _reserve_model(model_id)
+        return None
+    slot = await replicas.reserve_remote(
+        model_id,
+        kind,
+        warm_only=True,
+        model_slug=placement.model,
+        device=placement.device,
+    )
+    if slot is not None:
+        _scheduler_event(
+            "scheduler_routed",
+            model_id,
+            replica_id=slot.peer_id,
+            warm=True,
+            reason=local_error.code,
+        )
+        return slot
+    if local_error.code in {_EVICTION_REQUIRED, _AUTO_OOM}:
+        try:
+            await _ready_local(
+                model_id,
+                streaming=streaming,
+                previous_oom=local_error.code == _AUTO_OOM,
+            )
+        except ModelAdmissionError as error:
+            local_error = error
+        else:
+            return None
+    slot = await replicas.reserve_remote(
+        model_id,
+        kind,
+        model_slug=placement.model,
+        device=placement.device,
+    )
+    if slot is not None:
+        _scheduler_event(
+            "scheduler_routed",
+            model_id,
+            replica_id=slot.peer_id,
+            warm=False,
+            reason=local_error.code,
+        )
+        return slot
+    _scheduler_event("scheduler_refused", model_id, reason=local_error.code)
+    raise local_error
 
 
 async def _release_model(model_id: str, *, streaming: bool = False) -> None:
@@ -313,6 +680,9 @@ StagedInputHeader = Annotated[
 class ReservationRequest(BaseModel):
     model: str = Field(min_length=1, max_length=256)
     kind: replicas.Kind
+    warm_only: bool = False
+    model_slug: str | None = None
+    device: scheduler.Device | None = None
 
 
 async def _idle_sweeper() -> None:
@@ -329,12 +699,6 @@ async def _idle_sweeper() -> None:
                     continue
                 if last < ttl:
                     continue
-                log.info(
-                    "idle sweeper: unloading %s (idle %.1fs >= %.1fs)",
-                    model_id,
-                    last,
-                    ttl,
-                )
                 try:
                     async with _model_lock:
                         _purge_reservations()
@@ -347,6 +711,13 @@ async def _idle_sweeper() -> None:
                         ):
                             continue
                         await backend.unload()
+                        _idle_tokens.pop(model_id, None)
+                        _scheduler_event(
+                            "model_unloaded",
+                            model_id,
+                            reason="idle_timeout",
+                            idle_seconds=idle,
+                        )
                 except Exception:  # noqa: BLE001
                     log.exception("idle sweeper: unload %s failed", model_id)
         except asyncio.CancelledError:
@@ -368,6 +739,27 @@ MCP_SERVER: Any = None
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     files_mod.ensure_base(config.FILES_DIR)
+    if config.SCHEDULER and any(
+        item.device == scheduler.CUDA for item in config.SCHEDULER.instances.values()
+    ):
+        gpu = _scheduler_gpu(await replicas.gpu_status(fresh=True))
+        if gpu is None or gpu.uuid is None or gpu.memory_free_mib is None:
+            raise ValueError(
+                "CUDA scheduler requires one visible GPU or a valid gpu_uuid"
+            )
+    if config.SCHEDULER and scheduler.ram_available_mib() is None:
+        raise ValueError("the scheduler requires Linux RAM telemetry")
+    if settings := config.SCHEDULER:
+        if any(item.auto_vram for item in settings.instances.values()):
+            hard_limit = scheduler.hard_ram_limit_mib()
+            if (
+                hard_limit is None
+                or settings.ram_budget_mib + settings.ram_headroom_mib > hard_limit
+            ):
+                raise ValueError(
+                    "auto_vram requires a finite cgroup v2 RAM limit that covers "
+                    "ram_budget_mib plus ram_headroom_mib"
+                )
     if config.REPLICA_SHARED_DATA:
         config.REPLICA_INPUTS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         if config.REPLICA_INPUTS_DIR.is_symlink():
@@ -387,19 +779,28 @@ async def _lifespan(_app: FastAPI):
             continue
         log.info("preload: %s", model_id)
         try:
-            await _ensure_weights(model_id)
-            await BACKENDS[model_id].get_model()
+            if config.SCHEDULER is None:
+                await _ensure_weights(model_id)
+                await BACKENDS[model_id].get_model()
+                continue
+            await _ready_local(model_id, streaming=False)
+            await _release_model(model_id)
         except Exception:  # noqa: BLE001
             log.exception("preload %s failed", model_id)
 
     global _sweeper_task
     _sweeper_task = asyncio.create_task(_idle_sweeper(), name="talkies-sweeper")
+    log_retention = asyncio.create_task(
+        maintain_daily_logs(), name="talkies-log-retention"
+    )
     try:
         # MCP's streamable HTTP transport needs its session manager
         # running for the lifetime of the app.
         async with MCP_SERVER.session_manager.run():
             yield
     finally:
+        log_retention.cancel()
+        await asyncio.gather(log_retention, return_exceptions=True)
         if _sweeper_task is not None:
             _sweeper_task.cancel()
             try:
@@ -492,6 +893,8 @@ def list_models() -> dict[str, Any]:
                 "owned_by": "talkies",
                 "modality": _modality_of(mid),
                 "max_concurrency": REGISTRY[mid]["max_concurrency"],
+                "model_slug": REGISTRY[mid].get("model_slug", mid),
+                "device": REGISTRY[mid].get("device") or _legacy_model_device(mid),
             }
             for mid in BACKENDS.keys()
         ],
@@ -564,29 +967,40 @@ async def list_loaded() -> replicas.ProcessStatus:
     )
 
 
+def _legacy_model_device(model_id: str) -> str:
+    executor = REGISTRY[model_id].get("executor", "whisper")
+    if executor in {"vosk", "tinyasr", "piper", "leokani", "sanotts", "outetts"}:
+        return scheduler.CPU
+    if executor == "parakeet_cpp":
+        return "auto"
+    return DEVICE
+
+
 async def _local_status() -> replicas.InstanceStatus:
+    settings = config.SCHEDULER
+    gpus = await replicas.gpu_status() if DEVICE.startswith(scheduler.CUDA) else []
+    selected = _scheduler_gpu(gpus) if settings else None
+    ram = replicas.MemoryStatus(available_mib=scheduler.ram_available_mib())
+    vram = replicas.MemoryStatus(
+        available_mib=selected.memory_free_mib if selected else None,
+    )
+    if settings:
+        ram.budget_mib = settings.ram_budget_mib
+        ram.headroom_mib = settings.ram_headroom_mib
+        vram.budget_mib = settings.vram_budget_mib
+        vram.headroom_mib = settings.vram_headroom_mib
     async with _model_lock:
         _purge_reservations()
         models = []
+        committed = scheduler.Memory(0, 0)
         for mid, backend in BACKENDS.items():
+            selected_placement = settings.instances[mid] if settings else None
             loaded = backend.loaded()
             active = _active_request_count(mid)
             reserved = sum(r.model == mid for r in _reservations.values())
             if not (loaded or active or reserved):
                 continue
-            executor = REGISTRY[mid].get("executor", "whisper")
-            device = DEVICE
-            if executor in {
-                "vosk",
-                "tinyasr",
-                "piper",
-                "leokani",
-                "sanotts",
-                "outetts",
-            }:
-                device = "cpu"
-            elif executor == "parakeet_cpp":
-                device = "auto"
+            idle = backend.last_used_secs_ago()
             status: Literal["running", "loading", "reserved", "idle"]
             if active:
                 status = "running" if loaded else "loading"
@@ -594,27 +1008,71 @@ async def _local_status() -> replicas.InstanceStatus:
                 status = "reserved"
             else:
                 status = "idle"
+            evictable = loaded and not (active or reserved)
+            allocation = scheduler.committed(_allocation(mid)) if settings else None
+            if allocation is not None:
+                committed += allocation
+            idle_token = None
+            if evictable:
+                if mid not in _idle_tokens:
+                    _idle_tokens[mid] = secrets.token_urlsafe(18)
+                idle_token = _idle_tokens[mid]
+            device = (
+                selected_placement.device
+                if selected_placement
+                else _legacy_model_device(mid)
+            )
+            ram_profile = selected_placement.ram if selected_placement else None
+            vram_profile = selected_placement.vram if selected_placement else None
             models.append(
                 replicas.ModelStatus(
                     id=mid,
+                    model_slug=REGISTRY[mid].get("model_slug", mid),
                     repo=backend.repo,
                     replica_id=config.INSTANCE_ID,
                     device=device,
+                    gpu_uuid=(
+                        selected.uuid if selected and device == scheduler.CUDA else None
+                    ),
                     status=status,
                     loaded=loaded,
-                    idle_seconds=backend.last_used_secs_ago(),
+                    idle_seconds=idle if evictable else None,
                     active_requests=active,
                     active_streams=_active_stream_count(mid),
                     pending_reservations=reserved,
                     max_concurrency=REGISTRY[mid]["max_concurrency"],
+                    evictable=evictable,
+                    idle_token=idle_token,
+                    worker_rss_mib=(
+                        scheduler.worker_rss_mib(backend.worker_pid)
+                        if isinstance(backend, WorkerBackend)
+                        else None
+                    ),
+                    ram_resident_estimate_mib=(
+                        ram_profile.resident_mib if ram_profile else None
+                    ),
+                    vram_resident_estimate_mib=(
+                        vram_profile.resident_mib if vram_profile else None
+                    ),
+                    ram_committed_mib=allocation.ram if allocation else None,
+                    vram_committed_mib=(
+                        allocation.vram if allocation and vram_profile else None
+                    ),
+                    auto_vram=bool(selected_placement and selected_placement.auto_vram),
                 )
             )
+        if settings:
+            ram.committed_mib = committed.ram
+            vram.committed_mib = committed.vram
     return replicas.InstanceStatus(
         replica_id=config.INSTANCE_ID,
         reachable=True,
         device=DEVICE,
         models=models,
-        gpus=await replicas.gpu_status() if DEVICE.startswith("cuda") else [],
+        gpus=gpus,
+        scheduler_gpu_uuid=selected.uuid if selected else None,
+        ram=ram,
+        vram=vram,
     )
 
 
@@ -645,15 +1103,30 @@ async def reserve_replica(
         )
     ):
         raise HTTPException(404, "requested model or operation is not supported")
+    entry = REGISTRY[body.model]
+    if body.model_slug is not None and (
+        entry.get("model_slug", body.model) != body.model_slug
+        or entry.get("device") != body.device
+    ):
+        raise HTTPException(404, "replica placement does not match the request")
     async with _model_lock:
+        if body.warm_only and not backend.loaded():
+            raise HTTPException(409, "model is not resident on the replica")
         try:
             _check_capacity(body.model, streaming)
+            await _admit_memory(body.model, evict=not body.warm_only)
         except ModelAdmissionError as exc:
+            if config.SCHEDULER:
+                _scheduler_event(
+                    "scheduler_replica_refused", body.model, reason=exc.code
+                )
             raise HTTPException(exc.status_code, exc.detail) from exc
         token = secrets.token_urlsafe(24)
         _reservations[token] = replicas.Reservation(
             body.model, body.kind, time.monotonic() + config.RESERVATION_TTL_SECONDS
         )
+    if config.SCHEDULER:
+        _scheduler_event("scheduler_replica_reserved", body.model, kind=body.kind)
     return {"replica_id": config.INSTANCE_ID, "reservation": token}
 
 
@@ -793,15 +1266,21 @@ async def transcribe_stream(websocket: WebSocket) -> None:
                 )
                 return
         try:
-            await _admit(stream_config.model, "stream", reservation)
+            slot = await _admit(stream_config.model, "stream", reservation)
         except ModelAdmissionError:
-            if reservation is not None:
+            if reservation is not None or config.SCHEDULER is not None:
                 raise
             async with replicas.remote_slot(stream_config.model, "stream") as slot:
                 if slot is None:
                     raise
                 await replicas.relay(websocket, slot, json.dumps(start_message))
                 return
+        if slot is not None:
+            try:
+                await replicas.relay(websocket, slot, json.dumps(start_message))
+            finally:
+                await replicas.cancel_remote(slot)
+            return
         reserved = True
         await _ensure_weights(stream_config.model)
         session = await _start_streaming_backend(backend, stream_config)
@@ -899,8 +1378,10 @@ async def transcribe_stream(websocket: WebSocket) -> None:
         if session is not None:
             await session.cancel()
         close_code = _STREAM_CLOSE_PROTOCOL_ERROR
-        if exc.code == "connection_limit":
+        if exc.code in {"connection_limit", _RESOURCE_CAPACITY, _AUTO_OOM}:
             close_code = _STREAM_CLOSE_LIMIT
+        if exc.code == _RESOURCE_TELEMETRY:
+            close_code = _STREAM_CLOSE_INTERNAL_ERROR
         if exc.code == "model_busy":
             close_code = _STREAM_CLOSE_CONFLICT
         await _send_stream_error(
@@ -938,13 +1419,15 @@ async def transcribe_stream(websocket: WebSocket) -> None:
     summary="Unload a model",
     description=(
         "Release the loaded model with the given ID. A model with active "
-        "inference requests cannot be unloaded."
+        "inference requests cannot be unloaded. Pass the idle_token from "
+        "GET /api/ps to reject a stale eviction decision."
     ),
 )
 async def unload_one(
     model_id: str,
     replica_id: str | None = None,
     cluster_token: ClusterHeader = None,
+    idle_token: Annotated[str | None, Query(max_length=128)] = None,
 ) -> Response:
     decoded = unquote(model_id)
     if cluster_token is not None:
@@ -955,6 +1438,8 @@ async def unload_one(
         origin = config.REPLICAS.get(replica_id)
         if origin is None:
             raise HTTPException(404, "unknown replica ID")
+        if idle_token is not None:
+            return await replicas.peer_unload(origin, decoded, replica_id, idle_token)
         return await replicas.peer_unload(origin, decoded, replica_id)
     backend = BACKENDS.get(decoded)
     if backend is None:
@@ -970,7 +1455,19 @@ async def unload_one(
             )
         if not backend.loaded():
             return JSONResponse({"detail": "not loaded"}, status_code=404)
+        expected = _idle_tokens.get(decoded)
+        if idle_token is not None and (
+            expected is None
+            or not hmac.compare_digest(idle_token.encode(), expected.encode())
+        ):
+            return JSONResponse({"detail": "model idle state changed"}, status_code=409)
         await backend.unload()
+        _idle_tokens.pop(decoded, None)
+        _scheduler_event(
+            "model_unloaded",
+            decoded,
+            reason="conditional_unload" if idle_token is not None else "manual_unload",
+        )
     return JSONResponse({"unloaded": decoded}, status_code=200)
 
 
@@ -1003,9 +1500,12 @@ async def unload_all() -> UnloadResult:
         unloaded = [
             model_id for model_id, backend in BACKENDS.items() if backend.loaded()
         ]
-        for backend in BACKENDS.values():
+        for model_id, backend in BACKENDS.items():
             if isinstance(backend, WorkerBackend) or backend.loaded():
                 await backend.unload()
+                _idle_tokens.pop(model_id, None)
+                if model_id in unloaded:
+                    _scheduler_event("model_unloaded", model_id, reason="bulk_unload")
     return UnloadResult(unloaded=unloaded)
 
 
@@ -1309,17 +1809,19 @@ async def speech(
     sampling.update(extra)
 
     try:
-        await _admit(model, "speech", reservation)
+        slot = await _admit(model, "speech", reservation)
     except ModelAdmissionError as exc:
-        if reservation is None:
+        slot = None
+        if reservation is None and config.SCHEDULER is None:
             slot = await replicas.reserve_remote(model, "speech")
-            if slot is not None:
-                try:
-                    return await replicas.speech(slot, body.model_dump())
-                except BaseException:
-                    await replicas.cancel_remote(slot)
-                    raise
-        raise HTTPException(exc.status_code, exc.detail) from exc
+        if slot is None:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+    if slot is not None:
+        try:
+            return await replicas.speech(slot, body.model_dump())
+        except BaseException:
+            await replicas.cancel_remote(slot)
+            raise
 
     try:
         await _ensure_weights(model)
@@ -1615,23 +2117,32 @@ async def run_transcription_pipeline(
     """Admit and run one HTTP or MCP transcription request."""
     if model not in BACKENDS:
         raise KeyError(model)
+
+    async def forward(slot: replicas.RemoteSlot) -> str | dict[str, Any]:
+        fields = {
+            "model": model,
+            "language": language,
+            "response_format": response_format,
+            "diarization": str(do_diarize).lower(),
+            "file_path": source_path,
+        }
+        return await replicas.transcribe(
+            slot, fields, raw, original_name, granularities or []
+        )
+
     try:
-        await _admit(model, "transcription", reservation)
+        slot = await _admit(model, "transcription", reservation)
     except ModelAdmissionError as exc:
-        if reservation is None:
+        if reservation is None and config.SCHEDULER is None:
             async with replicas.remote_slot(model, "transcription") as slot:
                 if slot is not None:
-                    fields = {
-                        "model": model,
-                        "language": language,
-                        "response_format": response_format,
-                        "diarization": str(do_diarize).lower(),
-                        "file_path": source_path,
-                    }
-                    return await replicas.transcribe(
-                        slot, fields, raw, original_name, granularities or []
-                    )
+                    return await forward(slot)
         raise HTTPException(exc.status_code, exc.detail) from exc
+    if slot is not None:
+        try:
+            return await forward(slot)
+        finally:
+            await replicas.cancel_remote(slot)
     try:
         if staged_input is not None:
             path = files_mod.resolve_under(
@@ -2133,7 +2644,7 @@ app.mount("/v1/mcp", MCP_SERVER.streamable_http_app())
 
 
 def main() -> int:
-    configure_logging()
+    configure_logging(config.LOG_DIR)
     import uvicorn
 
     log.info("talkies: starting on 0.0.0.0:8000")

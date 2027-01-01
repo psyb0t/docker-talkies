@@ -175,6 +175,35 @@ follow the data-retention guidance in [Operations](operations.md#remote-files-an
 | `DELETE /api/ps/{model_id}` | Unload a model locally or target it with `?replica_id=worker-a`; 404 if unknown or unloaded, 409 if busy or reserved |
 | `POST /v1/unload` | Stop all resident model workers and return their IDs in `unloaded`. |
 
+### Resource status and targeted eviction
+
+`GET /api/ps` returns `resource_contract_version: 1` with these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `instances[].replica_id`, `reachable` | Identify the instance and whether its status could be queried |
+| `instances[].gpus[].uuid`, `memory_free_mib` | Stable physical GPU identifier and sampled free VRAM |
+| `instances[].scheduler_gpu_uuid` | GPU selected by the memory scheduler |
+| `instances[].ram`, `vram` | Budget, headroom, committed estimates and measured available memory, in MiB |
+| `models[].id`, `model_slug`, `device`, `gpu_uuid` | Named instance, underlying registry slug, device and assigned GPU when known |
+| `models[].active_requests`, `active_streams`, `pending_reservations` | Work pinning the model |
+| `models[].worker_rss_mib` | Measured Linux resident memory when the worker process is readable |
+| `models[].ram_resident_estimate_mib`, `vram_resident_estimate_mib` | Per-model profile estimates for idle residency |
+| `models[].ram_committed_mib`, `vram_committed_mib` | Resident and outstanding allocations charged to the scheduler. Unprofiled VRAM is null. |
+| `models[].auto_vram` | Whether the model uses trial-based CUDA admission |
+| `models[].evictable`, `idle_seconds`, `idle_token` | Idle status, time since worker use and the token for guarded eviction |
+
+A supervisor can filter idle models on the desired GPU UUID, sort by
+`idle_seconds` descending and send
+`DELETE /api/ps/{model_id}?replica_id=<id>&idle_token=<token>`. A 409 means
+the worker is active, reserved, or has been reused since the snapshot.
+A 404 means it is absent or has already unloaded. Refresh status after
+each eviction and use measured GPU free memory before starting a load.
+Missing metrics or profiles are null. Per-model VRAM fields are estimates.
+The earlier unguarded DELETE remains available for manual use.
+
+
+
 Any active inference request pins its model: HTTP or MCP transcription,
 speech, or a live ASR stream. `DELETE /api/ps/{model_id}` returns HTTP 409
 while the target model has active requests, and `POST /v1/unload` returns 409

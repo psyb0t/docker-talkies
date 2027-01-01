@@ -7,11 +7,16 @@ to CRITICAL. Default level INFO.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
+import re
+import stat
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import TextIO
 
 _RESERVED = {
     "name",
@@ -101,14 +106,105 @@ def _resolve_level() -> int:
     return _LEVEL_ALIASES[raw]
 
 
-def configure() -> None:
+_KEEP_LOG_DAYS = 7
+_LOG_NAME = re.compile(r"talkies-(\d{4}-\d{2}-\d{2})\.jsonl")
+_ONE_DAY = timedelta(days=1)
+
+
+class DailyFileHandler(logging.Handler):
+    def __init__(self, directory: Path) -> None:
+        super().__init__()
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if directory.is_symlink() or directory.parent.is_symlink():
+            raise ValueError("Talkies log directories must not be symlinks")
+        self.directory = directory
+        self._day: date | None = None
+        self._stream: TextIO | None = None
+        self.prune(datetime.now(timezone.utc).date())
+
+    def prune(self, today: date) -> None:
+        cutoff = today - timedelta(days=_KEEP_LOG_DAYS - 1)
+        self.acquire()
+        try:
+            if self._day is not None and self._day < today:
+                self._close_stream()
+            for path in self.directory.iterdir():
+                match = _LOG_NAME.fullmatch(path.name)
+                if match is None:
+                    continue
+                try:
+                    log_date = date.fromisoformat(match[1])
+                    if log_date < cutoff and stat.S_ISREG(path.lstat().st_mode):
+                        path.unlink(missing_ok=True)
+                except (FileNotFoundError, ValueError):
+                    continue
+        finally:
+            self.release()
+
+    def _close_stream(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+        self._day = None
+
+    def close(self) -> None:
+        self.acquire()
+        try:
+            self._close_stream()
+            super().close()
+        finally:
+            self.release()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        day = datetime.now(timezone.utc).date()
+        try:
+            if self._day != day:
+                self.prune(day)
+                self._close_stream()
+                path = self.directory / f"talkies-{day.isoformat()}.jsonl"
+                flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+                fd = os.open(path, flags | os.O_NONBLOCK, 0o600)
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    os.close(fd)
+                    raise OSError("Talkies log path is not a regular file")
+                self._stream = os.fdopen(fd, "a", encoding="utf-8")
+                self._day = day
+            assert self._stream is not None
+            self._stream.write(self.format(record) + "\n")
+            self._stream.flush()
+        except OSError:
+            self.handleError(record)
+
+
+async def maintain_daily_logs() -> None:
+    while True:
+        now = datetime.now(timezone.utc)
+        midnight = datetime.combine(now.date() + _ONE_DAY, time.min, timezone.utc)
+        await asyncio.sleep((midnight - now).total_seconds())
+        today = datetime.now(timezone.utc).date()
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, DailyFileHandler):
+                try:
+                    await asyncio.to_thread(handler.prune, today)
+                except OSError:
+                    logging.getLogger("talkies.logging").exception(
+                        "daily log cleanup failed"
+                    )
+
+
+def configure(directory: Path | None = None) -> None:
     level = _resolve_level()
     root = logging.getLogger()
     for h in list(root.handlers):
         root.removeHandler(h)
+        h.close()
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     root.addHandler(handler)
+    if directory is not None:
+        daily = DailyFileHandler(directory)
+        daily.setFormatter(JsonFormatter())
+        root.addHandler(daily)
     root.setLevel(level)
     # Quiet noisy libs unless we're at DEBUG
     # python_multipart floods at DEBUG with one record per parse callback —

@@ -120,6 +120,10 @@ class ModelProcess:
         return bool(self._pending) or self._lifecycle.locked()
 
     @property
+    def pid(self) -> int | None:
+        return self._process.pid if self._writer is not None and self._process else None
+
+    @property
     def resident(self) -> Any:
         return self._resident if self._writer is not None else None
 
@@ -199,7 +203,12 @@ class ModelProcess:
     async def stop(self) -> None:
         async with self._lifecycle:
             with CancelScope(shield=True):
-                await self._stop()
+                stopping = asyncio.create_task(self._stop())
+                try:
+                    await asyncio.shield(stopping)
+                except asyncio.CancelledError:
+                    await stopping
+                    raise
 
     async def _stop(self) -> None:
         process = self._process

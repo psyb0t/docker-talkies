@@ -26,6 +26,7 @@ def _reload_config(monkeypatch, models_path: Path, **env: str):
         "TALKIES_MODEL_MAX_CONCURRENCY",
         "TALKIES_MODEL_CONCURRENCY",
         "TALKIES_PARALLEL_MODELS",
+        "TALKIES_SCHEDULER_FILE",
         "TALKIES_STREAM_MAX_CONNECTIONS",
         "TALKIES_STREAM_MAX_FRAME_BYTES",
         "TALKIES_STREAM_MAX_BUFFER_SECONDS",
@@ -571,3 +572,33 @@ def test_replica_config_requires_identity_and_separate_auth(monkeypatch, fake_re
         _reload_config(
             monkeypatch, fake_registry, **{**options, "TALKIES_CLUSTER_TOKEN": ""}
         )
+
+
+def test_scheduled_aliases_share_weights_on_different_devices(
+    monkeypatch, fake_registry, tmp_path,
+):
+    path = tmp_path / "scheduler.json"
+    memory = {"resident_mib": 256, "peak_mib": 512}
+    path.write_text(json.dumps({
+        "ram_budget_mib": 1024,
+        "vram_budget_mib": 1024,
+        "instances": {
+            "whisper-cpu": {"model": "whisper-tiny", "device": "cpu", "ram": memory},
+            "whisper-cuda": {
+                "model": "whisper-tiny", "device": "cuda", "ram": memory, "vram": memory,
+            },
+        },
+    }))
+    cfg = _reload_config(monkeypatch, fake_registry, TALKIES_SCHEDULER_FILE=str(path))
+    registry = cfg.load_registry()
+    assert set(registry) == {"whisper-cpu", "whisper-cuda"}
+    assert {item["model_slug"] for item in registry.values()} == {"whisper-tiny"}
+    assert {item["device"] for item in registry.values()} == {"cpu", "cuda"}
+    assert {item["max_concurrency"] for item in registry.values()} == {1}
+
+
+def test_scheduler_rejects_duplicate_configuration_keys(monkeypatch, fake_registry, tmp_path):
+    path = tmp_path / "scheduler.json"
+    path.write_text('{"ram_budget_mib":1,"ram_budget_mib":2}')
+    with pytest.raises(ValueError, match="TALKIES_SCHEDULER_FILE: duplicate key"):
+        _reload_config(monkeypatch, fake_registry, TALKIES_SCHEDULER_FILE=str(path))

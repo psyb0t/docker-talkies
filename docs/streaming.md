@@ -285,3 +285,11 @@ relaying PCM frames. Wait for the worker's `ready` event as with a local
 stream. Transcript events and control messages keep their existing formats.
 A connection stays on its chosen worker until it ends, and disconnecting
 releases capacity there. Reconnecting opens a new decoder session.
+
+With the memory scheduler enabled, an ASR stream rejected because its RAM or
+VRAM allocation cannot fit reports `insufficient_memory` and closes with
+4429. If required memory telemetry is unavailable, the stream reports
+`memory_telemetry_unavailable` and closes with 4500.
+
+An auto-VRAM cold load that cannot reserve enough CUDA memory may also
+report `auto_vram_out_of_memory` and close with 4429 before any output.
