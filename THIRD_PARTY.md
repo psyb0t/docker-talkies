@@ -22,6 +22,8 @@ tooling, not stuff you download yourself.
 | sanotts 0.5.8 | Pinned Python wheel | MIT and bundled frontend notices | https://github.com/Ampixa/sanoTTS | Shared Python environment in both images | Voice packs have separate terms. The English Heart pack downloads when enabled. |
 | OmniVoice 0.2.1 and dialogue inference libraries | Hash-pinned Python wheels | Apache-2.0 and upstream wheel licenses | https://github.com/k2-fsa/OmniVoice | `/opt/talkies-dialogue` in the CUDA image | The worker uses its own Transformers dependencies. Wheel license files are retained. |
 
+| websockets 16.1.1 | pinned Python package | BSD-3-Clause | https://github.com/python-websockets/websockets | installed from `uv.lock` into both images | WebSocket client for replica ASR relaying. The wheel includes its license. |
+
 The rest of the stack pulled into the image is permissive:
 
 - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and the `kokoro` / `misaki` PyPI packages — Apache-2.0.

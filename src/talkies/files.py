@@ -22,6 +22,7 @@ the resolve+is_relative_to check catches anything that slipped through.
 from __future__ import annotations
 
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Iterator
@@ -71,16 +72,14 @@ def ensure_base(base: Path) -> None:
 def write_atomic(dest: Path, data: bytes) -> None:
     """Write ``data`` to ``dest`` atomically (write-then-rename)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
-    try:
-        tmp.write_bytes(data)
-        os.replace(tmp, dest)
-    except Exception:
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as handle:
+        temp = Path(handle.name)
         try:
-            tmp.unlink()
-        except FileNotFoundError:
-            pass
-        raise
+            handle.write(data)
+            handle.close()
+            os.replace(temp, dest)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 def prune_empty_parents(path: Path, base: Path) -> None:

@@ -6,6 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def _int_env(name: str, default: int) -> int:
@@ -106,6 +107,84 @@ def _bounded_duration_env(
 # unauthenticated so k8s / docker probes keep working.
 AUTH_TOKEN: str = os.environ.get("TALKIES_AUTH_TOKEN", "").strip()
 
+_INSTANCE_ID_ENV = "TALKIES_INSTANCE_ID"
+_REPLICAS_ENV = "TALKIES_REPLICAS"
+_ID_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
+INSTANCE_ID = os.environ.get(_INSTANCE_ID_ENV, "").strip() or "local"
+if not _ID_PATTERN.fullmatch(INSTANCE_ID):
+    raise ValueError(f"{_INSTANCE_ID_ENV} must be a replica ID of 1 to 63 characters")
+
+CLUSTER_TOKEN = os.environ.get("TALKIES_CLUSTER_TOKEN", "").strip()
+RESERVATION_TTL_SECONDS = _bounded_duration_env(
+    "TALKIES_RESERVATION_TTL", 30.0, 1.0, 300.0
+)
+
+
+def _replicas() -> dict[str, str]:
+    def object_pairs(pairs: list[tuple[str, str]]) -> dict[str, str]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError(f"{_REPLICAS_ENV} contains duplicate IDs")
+        return result
+
+    raw = os.environ.get(_REPLICAS_ENV, "").strip()
+    if not raw:
+        return {}
+    try:
+        peers = json.loads(raw, object_pairs_hook=object_pairs)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"{_REPLICAS_ENV} must be a JSON object of IDs to URLs"
+        ) from exc
+    if not isinstance(peers, dict) or len(peers) > 32:
+        raise ValueError(f"{_REPLICAS_ENV} must contain at most 32 replicas")
+    for replica_id, origin in peers.items():
+        if not _ID_PATTERN.fullmatch(replica_id) or replica_id == INSTANCE_ID:
+            raise ValueError(f"{_REPLICAS_ENV} contains an invalid or local ID")
+        if not isinstance(origin, str) or any(c.isspace() for c in origin):
+            raise ValueError(f"{_REPLICAS_ENV} URLs must be HTTP(S) origins")
+        parsed = urlsplit(origin)
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in ("", "/")
+            or "?" in origin
+            or "#" in origin
+        ):
+            raise ValueError(f"{_REPLICAS_ENV} URLs must be HTTP(S) origins")
+        try:
+            if parsed.port == 0:
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError(f"{_REPLICAS_ENV} URLs must have valid ports") from exc
+        peers[replica_id] = origin.rstrip("/")
+    return peers
+
+
+REPLICAS = _replicas()
+_SHARED_FILES = os.environ.get("TALKIES_REPLICA_SHARED_DATA", "").strip().lower()
+if _SHARED_FILES not in ("", "true", "false", "1", "0", "yes", "no"):
+    raise ValueError("TALKIES_REPLICA_SHARED_DATA must be true or false")
+REPLICA_SHARED_DATA = _SHARED_FILES in ("true", "1", "yes")
+if (REPLICAS or REPLICA_SHARED_DATA) and not CLUSTER_TOKEN:
+    raise ValueError(
+        f"{_REPLICAS_ENV} and TALKIES_REPLICA_SHARED_DATA require TALKIES_CLUSTER_TOKEN"
+    )
+if CLUSTER_TOKEN and (
+    not AUTH_TOKEN
+    or CLUSTER_TOKEN == AUTH_TOKEN
+    or not os.environ.get(_INSTANCE_ID_ENV, "").strip()
+    or not CLUSTER_TOKEN.isascii()
+    or any(c.isspace() for c in CLUSTER_TOKEN)
+):
+    raise ValueError(
+        "TALKIES_CLUSTER_TOKEN requires a distinct non-empty TALKIES_AUTH_TOKEN "
+        "and an explicit TALKIES_INSTANCE_ID, and must be ASCII without spaces"
+    )
+
+
 DEVICE: str = os.environ.get("TALKIES_DEVICE", "auto").strip() or "auto"
 if DEVICE not in ("auto", "cpu", "cuda") and not DEVICE.startswith("cuda:"):
     raise ValueError(
@@ -129,6 +208,7 @@ MODELS_DIR: Path = DATA_DIR / "models"
 # reference them by path in /v1/audio/transcriptions (`file_path` field)
 # instead of re-uploading on every call.
 FILES_DIR: Path = DATA_DIR / "files"
+REPLICA_INPUTS_DIR: Path = DATA_DIR / "replica-inputs"
 
 # User-supplied voice samples for one-shot voice-cloning TTS backends
 # (currently qwen3_tts). Each .wav file becomes a voice whose name is the

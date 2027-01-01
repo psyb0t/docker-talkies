@@ -88,6 +88,7 @@ README.md
 Makefile
 Dockerfile.dev
 models/
+.data/
 .talkies-data
 .talkies-models
 tests/

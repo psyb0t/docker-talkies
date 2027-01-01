@@ -277,3 +277,11 @@ stream is active.
 The protocol parser is in
 [`src/talkies/asr_streaming.py`](https://github.com/psyb0t/docker-talkies/blob/main/src/talkies/asr_streaming.py); WebSocket
 wiring is in [`src/talkies/server.py`](https://github.com/psyb0t/docker-talkies/blob/main/src/talkies/server.py).
+
+## Live ASR through a replica
+
+The master reads the normal `start` message and reserves a stream slot before
+relaying PCM frames. Wait for the worker's `ready` event as with a local
+stream. Transcript events and control messages keep their existing formats.
+A connection stays on its chosen worker until it ends, and disconnecting
+releases capacity there. Reconnecting opens a new decoder session.

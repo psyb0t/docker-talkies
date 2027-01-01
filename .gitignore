@@ -104,6 +104,7 @@ docker-compose.dev.yml
 *.ckpt
 
 # Local /data dir (when running `make run` against ~/.talkies-data)
+.data/
 .talkies-data/
 # Legacy name — kept so old worktrees don't accidentally stage the dir.
 .talkies-models/

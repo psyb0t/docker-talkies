@@ -161,7 +161,9 @@ def test_load_registry_unknown_executor_raises(monkeypatch, tmp_path):
 
 def test_load_registry_rejects_non_boolean_streaming(monkeypatch, tmp_path):
     p = tmp_path / "models.json"
-    p.write_text(json.dumps({"models": {"x": {"repo": "foo/bar", "streaming": "false"}}}))
+    p.write_text(
+        json.dumps({"models": {"x": {"repo": "foo/bar", "streaming": "false"}}})
+    )
     cfg = _reload_config(monkeypatch, p)
 
     with pytest.raises(ValueError, match="streaming must be a boolean"):
@@ -479,9 +481,7 @@ def test_shipped_registry_executors_are_all_valid(monkeypatch, registry_name):
     ],
 )
 def test_chatterbox_watermark_flag_parses(monkeypatch, fake_registry, value, expected):
-    cfg = _reload_config(
-        monkeypatch, fake_registry, TALKIES_CHATTERBOX_WATERMARK=value
-    )
+    cfg = _reload_config(monkeypatch, fake_registry, TALKIES_CHATTERBOX_WATERMARK=value)
     assert cfg.CHATTERBOX_WATERMARK is expected
 
 
@@ -494,9 +494,7 @@ def test_chatterbox_watermark_defaults_on_when_unset(monkeypatch, fake_registry)
 
 
 @pytest.mark.parametrize("value", ["maybe", "on", "off", "2", "-1"])
-def test_chatterbox_watermark_rejects_invalid_values(
-    monkeypatch, fake_registry, value
-):
+def test_chatterbox_watermark_rejects_invalid_values(monkeypatch, fake_registry, value):
     monkeypatch.setenv("TALKIES_MODELS_FILE", str(fake_registry))
     monkeypatch.setenv("TALKIES_CHATTERBOX_WATERMARK", value)
     sys.modules.pop("talkies.config", None)
@@ -525,7 +523,8 @@ def test_shipped_registries_enable_one_default_tts(
     cfg = _reload_config(monkeypatch, _registry_path(registry_name))
     registry = cfg.load_registry()
     assert {
-        slug for slug, entry in registry.items()
+        slug
+        for slug, entry in registry.items()
         if entry["executor"] in cfg._TTS_EXECUTORS
     } == {default_voice}
     assert "whisper-large-v3-turbo" in registry
@@ -535,9 +534,40 @@ def test_shipped_registries_enable_one_default_tts(
 
 def test_expressive_models_require_explicit_opt_in(monkeypatch):
     cfg = _reload_config(monkeypatch, _registry_path("models.json"))
-    assert not {"index-tts-2.5", "zonos3-mini", "voxcpm2"}.intersection(cfg.load_registry())
+    assert not {"index-tts-2.5", "zonos3-mini", "voxcpm2"}.intersection(
+        cfg.load_registry()
+    )
 
-    monkeypatch.setattr(cfg, "ENABLED_MODELS", ["index-tts-2.5", "zonos3-mini", "voxcpm2"])
+    monkeypatch.setattr(
+        cfg, "ENABLED_MODELS", ["index-tts-2.5", "zonos3-mini", "voxcpm2"]
+    )
     registry = cfg.load_registry()
     assert set(registry) == {"index-tts-2.5", "zonos3-mini", "voxcpm2"}
     assert all(entry["max_concurrency"] == 1 for entry in registry.values())
+
+
+def test_replica_config_requires_identity_and_separate_auth(monkeypatch, fake_registry):
+    options = {
+        "TALKIES_INSTANCE_ID": "master",
+        "TALKIES_AUTH_TOKEN": "api-test-token",
+        "TALKIES_CLUSTER_TOKEN": "internal-test-token",
+        "TALKIES_REPLICAS": '{"peer":"http://peer.test:8000/"}',
+    }
+    settings = _reload_config(monkeypatch, fake_registry, **options)
+    assert settings.INSTANCE_ID == "master"
+    assert settings.REPLICAS == {"peer": "http://peer.test:8000"}
+    for invalid in (
+        '{"master":"https://peer.test"}',
+        '{"peer":"https://user:password@peer.test"}',
+        '{"peer":"http://peer.test/path"}',
+        '{"peer":"http://peer.test:99999"}',
+        '{"peer":"http://a.test","peer":"http://b.test"}',
+    ):
+        with pytest.raises(ValueError, match="TALKIES_REPLICAS"):
+            _reload_config(
+                monkeypatch, fake_registry, **{**options, "TALKIES_REPLICAS": invalid}
+            )
+    with pytest.raises(ValueError, match="TALKIES_CLUSTER_TOKEN"):
+        _reload_config(
+            monkeypatch, fake_registry, **{**options, "TALKIES_CLUSTER_TOKEN": ""}
+        )

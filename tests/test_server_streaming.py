@@ -203,6 +203,7 @@ def streaming_server(monkeypatch, tmp_path: Path):
             "talkies.mcp_server",
             "talkies.models",
             "talkies.model_workers",
+            "talkies.replicas",
             "talkies.server",
             "talkies.tts",
         )
@@ -219,6 +220,7 @@ def streaming_server(monkeypatch, tmp_path: Path):
             "mcp_server",
             "models",
             "model_workers",
+            "replicas",
             "server",
             "tts",
         )
@@ -542,8 +544,12 @@ def test_speech_config_is_discoverable_and_validated(streaming_server, monkeypat
     backend = _FakeTTSBackend()
     model = "qwen/test"
     monkeypatch.setitem(server.BACKENDS, model, backend)
-    monkeypatch.setitem(server.REGISTRY, model, {"executor": "qwen3_tts", "max_concurrency": 1})
-    monkeypatch.setattr(server, "is_tts_backend", lambda candidate: candidate is backend)
+    monkeypatch.setitem(
+        server.REGISTRY, model, {"executor": "qwen3_tts", "max_concurrency": 1}
+    )
+    monkeypatch.setattr(
+        server, "is_tts_backend", lambda candidate: candidate is backend
+    )
     calls = []
 
     async def synthesize(*args, **kwargs):
@@ -567,7 +573,9 @@ def test_speech_config_is_discoverable_and_validated(streaming_server, monkeypat
             )
             assert response.status_code == 422
         duplicate = {"top_k": 10, "config": {"extra": {"top_k": 11}}}
-        assert client.post("/v1/audio/speech", json=payload | duplicate).status_code == 422
+        assert (
+            client.post("/v1/audio/speech", json=payload | duplicate).status_code == 422
+        )
         good = {"config": {"extra": {"top_k": 12, "do_sample": False}}}
         assert client.post("/v1/audio/speech", json=payload | good).status_code == 200
     assert calls == [{"top_k": 12, "do_sample": False}]
@@ -880,7 +888,176 @@ def test_main_bounds_uvicorn_websocket_ingress(
             "host": "0.0.0.0",
             "port": 8000,
             "log_config": None,
+            "workers": None,
             "ws_max_size": server.config.STREAM_MAX_FRAME_BYTES,
             "ws_max_queue": 1,
         }
     ]
+
+
+def _configure_replica(server, monkeypatch):
+    monkeypatch.setattr(server.config, "INSTANCE_ID", "worker-a")
+    monkeypatch.setattr(server.config, "CLUSTER_TOKEN", "internal-test-token")
+    return {"X-Talkies-Cluster-Token": "internal-test-token"}
+
+
+def test_reservations_compete_atomically_and_can_expire(streaming_server, monkeypatch):
+    server, _ = streaming_server
+    _configure_replica(server, monkeypatch)
+
+    async def race() -> None:
+        request = server.ReservationRequest(model="stream-model", kind="stream")
+        token = server.config.CLUSTER_TOKEN
+        results = await asyncio.gather(
+            *(server.reserve_replica(request, token) for _ in range(12)),
+            return_exceptions=True,
+        )
+        accepted = [result for result in results if isinstance(result, dict)]
+        rejected = [result for result in results if not isinstance(result, dict)]
+        assert len(accepted) == 1
+        assert all(result.status_code == 429 for result in rejected)
+        lease = accepted[0]["reservation"]
+        with pytest.raises(server.ModelAdmissionError, match="connection limit"):
+            await server._reserve_model("stream-model", streaming=True)
+        with pytest.raises(server.ModelAdmissionError, match="invalid or expired"):
+            await server._claim_model("stream-model", "speech", lease)
+        await server._claim_model("stream-model", "stream", lease)
+        with pytest.raises(server.ModelAdmissionError, match="invalid or expired"):
+            await server._claim_model("stream-model", "stream", lease)
+        await server.cancel_replica(token, lease)
+        assert server._active_stream_count("stream-model") == 1
+        await server._release_model("stream-model", streaming=True)
+        expiring = await server.reserve_replica(request, token)
+        past = server.time.monotonic() - 1
+        server._reservations[expiring["reservation"]] = server.replicas.Reservation(
+            "stream-model", "stream", past
+        )
+        await server._reserve_model("stream-model", streaming=True)
+        await server._release_model("stream-model", streaming=True)
+
+    asyncio.run(race())
+
+
+def test_pending_replica_slot_blocks_unload_and_status_shows_counts(
+    streaming_server, monkeypatch
+):
+    server, _ = streaming_server
+    headers = _configure_replica(server, monkeypatch)
+    with TestClient(server.app) as client:
+        endpoint = "/internal/replicas/reservations"
+        body = {"model": "stream-model", "kind": "transcription"}
+        assert client.post(endpoint, json=body).status_code == 403
+        acquired = client.post(endpoint, json=body, headers=headers)
+        assert acquired.status_code == 201
+        token = acquired.json()["reservation"]
+        status = client.get("/api/ps").json()
+        assert status["instances"][0]["replica_id"] == "worker-a"
+        assert status["models"][0]["pending_reservations"] == 1
+        assert status["models"][0]["active_requests"] == 0
+        assert client.delete("/api/ps/stream-model").status_code == 409
+        assert client.post("/v1/unload").status_code == 409
+        assert (
+            client.delete(
+                endpoint, headers={**headers, "X-Talkies-Reservation": token}
+            ).status_code
+            == 204
+        )
+        assert client.delete("/api/ps/stream-model").json() == {
+            "unloaded": "stream-model"
+        }
+
+
+def test_targeted_unload_does_not_unload_local_model(streaming_server, monkeypatch):
+    server, backend = streaming_server
+    _configure_replica(server, monkeypatch)
+    monkeypatch.setattr(server.config, "REPLICAS", {"worker-b": "http://worker-b"})
+
+    async def unload(origin, model, peer_id):
+        assert (origin, model, peer_id) == (
+            "http://worker-b",
+            "stream-model",
+            "worker-b",
+        )
+        return server.JSONResponse({"unloaded": model})
+
+    monkeypatch.setattr(server.replicas, "peer_unload", unload)
+    with TestClient(server.app) as client:
+        response = client.delete(
+            "/api/ps/stream-model", params={"replica_id": "worker-b"}
+        )
+        assert response.json() == {"unloaded": "stream-model"}
+        assert backend.unload_count == 0
+
+
+def test_transcription_overflow_uses_the_replica_only_when_local_capacity_is_full(
+    streaming_server, monkeypatch
+):
+    server, _ = streaming_server
+    _configure_replica(server, monkeypatch)
+    calls = []
+
+    @asynccontextmanager
+    async def remote_slot(model, kind):
+        assert (model, kind) == ("stream-model", "transcription")
+        yield object()
+
+    async def remote_transcribe(slot, fields, raw, original_name, granularities):
+        calls.append(fields)
+        assert raw is None and original_name == "staged.wav"
+        assert granularities == ["word"]
+        return {"text": "replica"}
+
+    monkeypatch.setattr(server.replicas, "remote_slot", remote_slot)
+    monkeypatch.setattr(server.replicas, "transcribe", remote_transcribe)
+
+    async def run() -> None:
+        await server._reserve_model("stream-model")
+        try:
+            result = await server.run_transcription_pipeline(
+                raw=None,
+                original_name="staged.wav",
+                source_path="staged.wav",
+                model="stream-model",
+                language="en",
+                response_format="json",
+                do_diarize=False,
+                granularities=["word"],
+            )
+            assert result == {"text": "replica"}
+            assert calls[0]["file_path"] == "staged.wav"
+        finally:
+            await server._release_model("stream-model")
+
+    asyncio.run(run())
+
+
+def test_cancelled_eviction_stays_under_admission_lock(streaming_server, monkeypatch):
+    server, backend = streaming_server
+
+    async def exercise():
+        entered = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def unload():
+            entered.set()
+            await finish.wait()
+            backend.unload_count += 1
+
+        monkeypatch.setattr(backend, "unload", unload)
+        monkeypatch.setitem(server.REGISTRY, "tts-model", {"max_concurrency": 1})
+        monkeypatch.setitem(server.BACKENDS, "tts-model", _FakeTTSBackend())
+        cancelled = asyncio.create_task(server._reserve_model("tts-model"))
+        await entered.wait()
+        cancelled.cancel()
+        next_request = asyncio.create_task(server._reserve_model("stream-model"))
+        await asyncio.sleep(0)
+        assert not next_request.done()
+        finish.set()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        await next_request
+        assert server._active_request_count("tts-model") == 0
+        assert server._active_request_count("stream-model") == 1
+        await server._release_model("stream-model")
+
+    asyncio.run(exercise())

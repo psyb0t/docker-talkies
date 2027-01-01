@@ -121,9 +121,11 @@ def _dependencies(
     entry: dict[str, Any],
 ) -> list[tuple[str, str | None, list[str] | None]]:
     return [
-        (dep, None, None)
-        if isinstance(dep, str)
-        else (dep["repo"], dep["revision"], _patterns(dep))
+        (
+            (dep, None, None)
+            if isinstance(dep, str)
+            else (dep["repo"], dep["revision"], _patterns(dep))
+        )
         for dep in entry.get("dependencies") or []
     ]
 

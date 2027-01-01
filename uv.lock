@@ -687,7 +687,7 @@ wheels = [
 
 [[package]]
 name = "talkies"
-version = "0.25.1"
+version = "0.26.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -699,6 +699,7 @@ dependencies = [
     { name = "sherpa-onnx-core" },
     { name = "uvicorn" },
     { name = "vosk" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -712,6 +713,7 @@ requires-dist = [
     { name = "sherpa-onnx-core", specifier = "==1.13.4" },
     { name = "uvicorn", specifier = "==0.47.0" },
     { name = "vosk", specifier = "==0.3.45" },
+    { name = "websockets", specifier = "==16.1.1" },
 ]
 
 [[package]]

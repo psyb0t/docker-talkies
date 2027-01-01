@@ -62,8 +62,7 @@ class CompactTTSBackend:
             return Synthesizer(voice_dir=self.model_path / _SANO_PACK)
 
         if not (
-            _LEOKANI_SCRIPT.is_file()
-            and (self.model_path / _LEOKANI_WEIGHTS).is_file()
+            _LEOKANI_SCRIPT.is_file() and (self.model_path / _LEOKANI_WEIGHTS).is_file()
         ):
             raise FileNotFoundError("Leokani runtime or voice snapshot is missing")
         spec = spec_from_file_location("talkies_leokani_runtime", _LEOKANI_SCRIPT)

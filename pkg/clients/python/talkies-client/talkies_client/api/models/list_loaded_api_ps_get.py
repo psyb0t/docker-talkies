@@ -5,9 +5,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.list_loaded_api_ps_get_response_list_loaded_api_ps_get import (
-    ListLoadedApiPsGetResponseListLoadedApiPsGet,
-)
+from ...models.process_status import ProcessStatus
 from ...types import Response
 
 
@@ -20,11 +18,9 @@ def _get_kwargs() -> dict[str, Any]:
     return _kwargs
 
 
-def _parse_response(
-    *, client: Union[AuthenticatedClient, Client], response: httpx.Response
-) -> Optional[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+def _parse_response(*, client: Union[AuthenticatedClient, Client], response: httpx.Response) -> Optional[ProcessStatus]:
     if response.status_code == 200:
-        response_200 = ListLoadedApiPsGetResponseListLoadedApiPsGet.from_dict(response.json())
+        response_200 = ProcessStatus.from_dict(response.json())
 
         return response_200
     if client.raise_on_unexpected_status:
@@ -33,9 +29,7 @@ def _parse_response(
         return None
 
 
-def _build_response(
-    *, client: Union[AuthenticatedClient, Client], response: httpx.Response
-) -> Response[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+def _build_response(*, client: Union[AuthenticatedClient, Client], response: httpx.Response) -> Response[ProcessStatus]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -47,7 +41,7 @@ def _build_response(
 def sync_detailed(
     *,
     client: Union[AuthenticatedClient, Client],
-) -> Response[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+) -> Response[ProcessStatus]:
     """List loaded models
 
      Inspect the models currently in memory. The available-models list also includes models that can load
@@ -58,7 +52,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ListLoadedApiPsGetResponseListLoadedApiPsGet]
+        Response[ProcessStatus]
     """
 
     kwargs = _get_kwargs()
@@ -73,7 +67,7 @@ def sync_detailed(
 def sync(
     *,
     client: Union[AuthenticatedClient, Client],
-) -> Optional[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+) -> Optional[ProcessStatus]:
     """List loaded models
 
      Inspect the models currently in memory. The available-models list also includes models that can load
@@ -84,7 +78,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ListLoadedApiPsGetResponseListLoadedApiPsGet
+        ProcessStatus
     """
 
     return sync_detailed(
@@ -95,7 +89,7 @@ def sync(
 async def asyncio_detailed(
     *,
     client: Union[AuthenticatedClient, Client],
-) -> Response[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+) -> Response[ProcessStatus]:
     """List loaded models
 
      Inspect the models currently in memory. The available-models list also includes models that can load
@@ -106,7 +100,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ListLoadedApiPsGetResponseListLoadedApiPsGet]
+        Response[ProcessStatus]
     """
 
     kwargs = _get_kwargs()
@@ -119,7 +113,7 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: Union[AuthenticatedClient, Client],
-) -> Optional[ListLoadedApiPsGetResponseListLoadedApiPsGet]:
+) -> Optional[ProcessStatus]:
     """List loaded models
 
      Inspect the models currently in memory. The available-models list also includes models that can load
@@ -130,7 +124,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ListLoadedApiPsGetResponseListLoadedApiPsGet
+        ProcessStatus
     """
 
     return (

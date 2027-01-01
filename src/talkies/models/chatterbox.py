@@ -233,9 +233,7 @@ class ChatterboxBackend:
         if not text.strip():
             raise ValueError("input text is empty")
         if speed != 1.0:
-            self._log.debug(
-                "ignoring speed=%.2f, reason=no_speed_control", speed
-            )
+            self._log.debug("ignoring speed=%.2f, reason=no_speed_control", speed)
         reference_wav = self._resolve_reference_wav(voice)
         sampling_kwargs = _sampling_kwargs(sampling)
         model = await self.get_model()

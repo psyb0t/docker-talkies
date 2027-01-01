@@ -62,6 +62,20 @@ repeated slugs fail startup. Each model keeps its own concurrency limit and
 idle timeout. Plan RAM or VRAM for all listed models you will use together.
 An empty setting keeps inference exclusive to one model at a time.
 
+## Replicas
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TALKIES_INSTANCE_ID` | `local` | Stable, unique instance ID. Required explicitly when clustering is enabled. |
+| `TALKIES_REPLICAS` | empty | Ordered JSON object mapping replica IDs to HTTP(S) origins. Set on the master only. |
+| `TALKIES_CLUSTER_TOKEN` | empty | Private token shared by the master and replicas, distinct from `TALKIES_AUTH_TOKEN`. Both tokens must match across peers. |
+| `TALKIES_RESERVATION_TTL` | `30s` | Time to claim a reserved model slot, from 1 to 300 seconds. |
+| `TALKIES_REPLICA_SHARED_DATA` | `false` | Set true on every peer when they share the same data directory. Uploaded audio can then pass by path. |
+
+A peer keeps its own model selection, parallel model list and limits. Follow
+[replica setup](operations.md#run-with-replicas) for network and storage
+requirements.
+
 ## File-transcription VAD
 
 | Variable | Default | Meaning |

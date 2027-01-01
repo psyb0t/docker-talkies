@@ -143,6 +143,39 @@ A shared data directory exposes staged files and voices to both instances.
 Warm the required model weights on one host before starting the other so they
 avoid downloading the same files at the same time.
 
+## Run with replicas
+
+Set a unique `TALKIES_INSTANCE_ID` and the same two private tokens
+(`TALKIES_AUTH_TOKEN` and `TALKIES_CLUSTER_TOKEN`) on each instance. Configure
+the master with an ordered list of trusted replica origins, for example
+`TALKIES_REPLICAS={"worker-a":"https://worker-a.example.net"}`. Workers leave
+`TALKIES_REPLICAS` empty. On a private encrypted network, the origin can use
+HTTP. Keep the master and replicas on matching software and use the same
+network download policy on each.
+
+The master first tries its local scheduler. When the model or stream is at
+capacity, or a conflicting model is busy, the master asks its replicas in
+order for a short reservation. Reservations count against the worker's own
+limits. The worker claims a reservation once and the slot stays occupied
+until inference or streaming finishes. The master verifies the worker's ID
+before sending the request. A request already handed to a worker isn't
+replayed on another worker after a transport failure.
+
+Relative staged paths and custom voices must be available on the selected
+worker. If all peers mount the same data directory, set
+`TALKIES_REPLICA_SHARED_DATA=true` on all of them. The master parses a
+multipart upload, then temporarily stages it for the worker and removes it
+after the request. Without shared data, the master sends direct uploads to the
+worker as multipart. URL downloads run on the chosen worker under its normal
+download policy. Completed cached downloads are published with an atomic
+rename. Separate workers may fetch the same uncached URL at the same time.
+
+Query `GET /api/ps` on the master for active work, pending reservations and
+GPU status by instance. Use `DELETE /api/ps/{model_id}?replica_id=worker-a`
+to unload one worker's copy. Untargeted unloads still apply to the instance
+that received the request. GPU metrics come from NVIDIA's tool when it is
+installed and available to the service.
+
 ## Logs and runtime
 
 `TALKIES_DATA_DIR` contains model snapshots, uploads, URL cache entries, and

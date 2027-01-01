@@ -53,9 +53,7 @@ _MONO_CHANNELS = 1
 _MAX_DOSE = 8.0
 _CUDA_VISIBLE_DEVICES = "CUDA_VISIBLE_DEVICES"
 _FIRST_VISIBLE_CUDA = "cuda:0"
-_INDEX_SAMPLING = (
-    "temperature", "top_p", "top_k", "do_sample", "repetition_penalty"
-)
+_INDEX_SAMPLING = ("temperature", "top_p", "top_k", "do_sample", "repetition_penalty")
 
 
 class CustomReferenceVoices:

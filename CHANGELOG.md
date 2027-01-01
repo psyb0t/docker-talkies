@@ -4,6 +4,23 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.26.0. 2027-01-01
+
+Route inference to replicas when the local scheduler is busy.
+
+### Added
+
+- Reserve model capacity before sending overflow requests to a replica.
+  Forward file transcription, live ASR and speech, including PCM streams.
+- Report loaded models, active requests and streams, pending reservations,
+  and GPU usage per instance. Target a specific replica when unloading.
+
+### Changed
+
+- **Breaking for generated Python clients.** The `/api/ps` response now uses
+  the `ProcessStatus` model. The HTTP response still includes `models`.
+- Exclude the local `.data` directory from Git and Docker build inputs.
+
 ## v0.25.1. 2027-01-01
 
 Synchronize the OpenAPI and Python client versions with the release.

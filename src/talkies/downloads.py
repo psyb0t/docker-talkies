@@ -36,6 +36,7 @@ import logging
 import os
 import re
 import socket
+import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -163,7 +164,6 @@ async def ensure_downloaded(url: str) -> Path:
 
 async def _download_streaming(initial_url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
     timeout = httpx.Timeout(
         connect=_CONNECT_TIMEOUT, read=_READ_TIMEOUT, write=None, pool=None
     )
@@ -191,26 +191,21 @@ async def _download_streaming(initial_url: str, dest: Path) -> None:
                         raise DownloadError(
                             f"download failed: HTTP {resp.status_code} from {url!r}"
                         )
-                    await _stream_to_disk(resp, tmp, dest, initial_url)
+                    await _stream_to_disk(resp, dest, initial_url)
                     return
             except httpx.RequestError as exc:
-                _safe_unlink(tmp)
                 raise DownloadError(f"download failed for {url!r}: {exc}") from exc
-        _safe_unlink(tmp)
         raise DownloadError(
             f"too many redirects (>{_MAX_REDIRECTS}) following {initial_url!r}"
         )
 
 
-async def _stream_to_disk(
-    resp: httpx.Response, tmp: Path, dest: Path, initial_url: str
-) -> None:
+async def _stream_to_disk(resp: httpx.Response, dest: Path, initial_url: str) -> None:
     written = 0
-    try:
-        with open(tmp, "wb") as fh:
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as handle:
+        temp = Path(handle.name)
+        try:
             async for chunk in resp.aiter_bytes(chunk_size=_CHUNK_BYTES):
-                if not chunk:
-                    continue
                 written += len(chunk)
                 if written > config.MAX_DOWNLOAD_BYTES:
                     raise DownloadError(
@@ -218,18 +213,9 @@ async def _stream_to_disk(
                         f"({written} > {config.MAX_DOWNLOAD_BYTES}) "
                         f"for {initial_url!r}"
                     )
-                fh.write(chunk)
-        os.replace(tmp, dest)
-        _log.info("downloaded %s -> %s (%d bytes)", initial_url, dest, written)
-    except Exception:
-        _safe_unlink(tmp)
-        raise
-
-
-def _safe_unlink(path: Path) -> None:
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        _log.exception("failed to unlink partial download at %s", path)
+                handle.write(chunk)
+            handle.close()
+            os.replace(temp, dest)
+            _log.info("downloaded %s -> %s (%d bytes)", initial_url, dest, written)
+        finally:
+            temp.unlink(missing_ok=True)

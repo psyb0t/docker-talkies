@@ -4,7 +4,7 @@ info:
   description: "OpenAI-compatible speech wrapper \u2014 /v1/audio/transcriptions over\
     \ Whisper / Parakeet / Canary ASR + /v1/audio/speech over Kokoro TTS. Lazy-loads\
     \ models on first request, idle-unloads after TALKIES_MODEL_TTL."
-  version: 0.25.1
+  version: 0.26.0
 paths:
   /healthz:
     get:
@@ -77,9 +77,7 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties: true
-                type: object
-                title: Response List Loaded Api Ps Get
+                $ref: '#/components/schemas/ProcessStatus'
   /api/ps/{model_id}:
     delete:
       tags:
@@ -95,6 +93,14 @@ paths:
         schema:
           type: string
           title: Model Id
+      - name: replica_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Replica Id
       responses:
         '200':
           description: Successful Response
@@ -439,6 +445,43 @@ components:
       required:
       - model
       title: Body_transcribe_v1_audio_transcriptions_post
+    GPUStatus:
+      properties:
+        index:
+          type: integer
+          title: Index
+        name:
+          type: string
+          title: Name
+        memory_used_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Memory Used Mib
+        memory_free_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Memory Free Mib
+        memory_total_mib:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Memory Total Mib
+        utilization_percent:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Utilization Percent
+      type: object
+      required:
+      - index
+      - name
+      - memory_used_mib
+      - memory_free_mib
+      - memory_total_mib
+      - utilization_percent
+      title: GPUStatus
     HTTPValidationError:
       properties:
         detail:
@@ -448,6 +491,107 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    InstanceStatus:
+      properties:
+        replica_id:
+          type: string
+          title: Replica Id
+        reachable:
+          type: boolean
+          title: Reachable
+        device:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Device
+        models:
+          items:
+            $ref: '#/components/schemas/ModelStatus'
+          type: array
+          title: Models
+        gpus:
+          items:
+            $ref: '#/components/schemas/GPUStatus'
+          type: array
+          title: Gpus
+      type: object
+      required:
+      - replica_id
+      - reachable
+      title: InstanceStatus
+    ModelStatus:
+      properties:
+        id:
+          type: string
+          title: Id
+        repo:
+          type: string
+          title: Repo
+        replica_id:
+          type: string
+          title: Replica Id
+        device:
+          type: string
+          title: Device
+        status:
+          type: string
+          enum:
+          - loading
+          - running
+          - idle
+          - reserved
+          title: Status
+        loaded:
+          type: boolean
+          title: Loaded
+        idle_seconds:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Idle Seconds
+        active_requests:
+          type: integer
+          title: Active Requests
+        active_streams:
+          type: integer
+          title: Active Streams
+        pending_reservations:
+          type: integer
+          title: Pending Reservations
+        max_concurrency:
+          type: integer
+          title: Max Concurrency
+      type: object
+      required:
+      - id
+      - repo
+      - replica_id
+      - device
+      - status
+      - loaded
+      - idle_seconds
+      - active_requests
+      - active_streams
+      - pending_reservations
+      - max_concurrency
+      title: ModelStatus
+    ProcessStatus:
+      properties:
+        models:
+          items:
+            $ref: '#/components/schemas/ModelStatus'
+          type: array
+          title: Models
+        instances:
+          items:
+            $ref: '#/components/schemas/InstanceStatus'
+          type: array
+          title: Instances
+      type: object
+      required:
+      - models
+      - instances
+      title: ProcessStatus
     SpeechConfig:
       properties:
         extra:

@@ -171,8 +171,8 @@ follow the data-retention guidance in [Operations](operations.md#remote-files-an
 
 | Route | Behaviour |
 |---|---|
-| `GET /api/ps` | Loaded models with `id`, `repo`, `loaded`, `idle_seconds`, `active_requests`, and `max_concurrency` |
-| `DELETE /api/ps/{model_id}` | Unload one loaded model; 404 if unknown or not loaded |
+| `GET /api/ps` | Loaded or active models, active streams, pending reservations, and per-instance GPU and reachability information |
+| `DELETE /api/ps/{model_id}` | Unload a model locally or target it with `?replica_id=worker-a`; 404 if unknown or unloaded, 409 if busy or reserved |
 | `POST /v1/unload` | Stop all resident model workers and return their IDs in `unloaded`. |
 
 Any active inference request pins its model: HTTP or MCP transcription,
@@ -181,6 +181,11 @@ while the target model has active requests, and `POST /v1/unload` returns 409
 while any model has them. Requests for a different model get 409 until
 the pin is released unless both models are listed in
 `TALKIES_PARALLEL_MODELS`.
+
+The status response retains the top-level `models` list and groups the same
+entries by `replica_id` in `instances`. GPU snapshots report MiB and percent.
+An unreachable replica has `reachable: false`; an empty `gpus` list means GPU
+metrics are unavailable for that sample.
 
 ## Errors
 

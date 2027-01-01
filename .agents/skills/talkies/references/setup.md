@@ -98,6 +98,14 @@ bundled Nemotron entry defaults to two in both images. An empty parallel list
 allows one active model at a time. Listed models can serve together, each under
 its own limit. Budget RAM or VRAM for all workers running together.
 
+### Replicas
+
+Use `TALKIES_INSTANCE_ID` on every peer and add the ordered
+`TALKIES_REPLICAS` JSON object on the master. Set matching
+`TALKIES_AUTH_TOKEN` and separate `TALKIES_CLUSTER_TOKEN` credentials across
+peers. Set `TALKIES_REPLICA_SHARED_DATA=true` only when all peers mount the
+same data directory. Use the master URL for inference and status.
+
 ### Data dir
 
 | Var | Default | What it does |

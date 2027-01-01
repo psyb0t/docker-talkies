@@ -6,15 +6,29 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.http_validation_error import HTTPValidationError
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     model_id: str,
+    *,
+    replica_id: Union[None, Unset, str] = UNSET,
 ) -> dict[str, Any]:
+    params: dict[str, Any] = {}
+
+    json_replica_id: Union[None, Unset, str]
+    if isinstance(replica_id, Unset):
+        json_replica_id = UNSET
+    else:
+        json_replica_id = replica_id
+    params["replica_id"] = json_replica_id
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
+
     _kwargs: dict[str, Any] = {
         "method": "delete",
         "url": f"/api/ps/{model_id}",
+        "params": params,
     }
 
     return _kwargs
@@ -51,6 +65,7 @@ def sync_detailed(
     model_id: str,
     *,
     client: Union[AuthenticatedClient, Client],
+    replica_id: Union[None, Unset, str] = UNSET,
 ) -> Response[Union[Any, HTTPValidationError]]:
     """Unload a model
 
@@ -59,6 +74,7 @@ def sync_detailed(
 
     Args:
         model_id (str):
+        replica_id (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -70,6 +86,7 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         model_id=model_id,
+        replica_id=replica_id,
     )
 
     response = client.get_httpx_client().request(
@@ -83,6 +100,7 @@ def sync(
     model_id: str,
     *,
     client: Union[AuthenticatedClient, Client],
+    replica_id: Union[None, Unset, str] = UNSET,
 ) -> Optional[Union[Any, HTTPValidationError]]:
     """Unload a model
 
@@ -91,6 +109,7 @@ def sync(
 
     Args:
         model_id (str):
+        replica_id (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -103,6 +122,7 @@ def sync(
     return sync_detailed(
         model_id=model_id,
         client=client,
+        replica_id=replica_id,
     ).parsed
 
 
@@ -110,6 +130,7 @@ async def asyncio_detailed(
     model_id: str,
     *,
     client: Union[AuthenticatedClient, Client],
+    replica_id: Union[None, Unset, str] = UNSET,
 ) -> Response[Union[Any, HTTPValidationError]]:
     """Unload a model
 
@@ -118,6 +139,7 @@ async def asyncio_detailed(
 
     Args:
         model_id (str):
+        replica_id (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,6 +151,7 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         model_id=model_id,
+        replica_id=replica_id,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -140,6 +163,7 @@ async def asyncio(
     model_id: str,
     *,
     client: Union[AuthenticatedClient, Client],
+    replica_id: Union[None, Unset, str] = UNSET,
 ) -> Optional[Union[Any, HTTPValidationError]]:
     """Unload a model
 
@@ -148,6 +172,7 @@ async def asyncio(
 
     Args:
         model_id (str):
+        replica_id (Union[None, Unset, str]):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,5 +186,6 @@ async def asyncio(
         await asyncio_detailed(
             model_id=model_id,
             client=client,
+            replica_id=replica_id,
         )
     ).parsed

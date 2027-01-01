@@ -20,15 +20,19 @@ both speaches and this service.
 from __future__ import annotations
 
 import asyncio
+import hmac
+import json
 import logging
 import mimetypes
 import os
+import secrets
 import subprocess
 import sys
+import time
 from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
 from importlib.util import find_spec
-from typing import Any
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote
 
 from anyio import CancelScope
@@ -36,6 +40,7 @@ from fastapi import (
     FastAPI,
     File,
     Form,
+    Header,
     HTTPException,
     Request,
     UploadFile,
@@ -50,6 +55,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from . import __version__, config
 from . import downloads as downloads_mod
 from . import files as files_mod
+from . import replicas
 from . import tts as tts_mod
 from .asr_streaming import (
     EVENT_CANCEL,
@@ -156,6 +162,7 @@ async def _ensure_weights(model: str) -> None:
 _model_lock = asyncio.Lock()
 _active_requests: dict[str, int] = {}
 _active_streams: dict[str, int] = {}
+_reservations: dict[str, replicas.Reservation] = {}
 
 
 def _active_stream_count(model_id: str | None = None) -> int:
@@ -179,60 +186,133 @@ def _models_conflict(model_id: str, sibling_id: str) -> bool:
     )
 
 
+def _purge_reservations() -> None:
+    now = time.monotonic()
+    for token, reservation in list(_reservations.items()):
+        if reservation.expires_at <= now:
+            del _reservations[token]
+
+
+def _check_capacity(model_id: str, streaming: bool) -> None:
+    _purge_reservations()
+    pending_streams = sum(r.kind == "stream" for r in _reservations.values())
+    if (
+        streaming
+        and _active_stream_count() + pending_streams >= config.STREAM_MAX_CONNECTIONS
+    ):
+        raise ModelAdmissionError(
+            "connection_limit", "stream connection limit reached", 429
+        )
+    occupied = {mid for mid, count in _active_requests.items() if count > 0}
+    occupied.update(r.model for r in _reservations.values())
+    if any(_models_conflict(model_id, sibling) for sibling in occupied):
+        raise ModelAdmissionError(
+            "model_busy", "another model has active inference requests", 409
+        )
+    limit = int(REGISTRY[model_id]["max_concurrency"])
+    pending = sum(r.model == model_id for r in _reservations.values())
+    if _active_request_count(model_id) + pending >= limit:
+        raise ModelAdmissionError(
+            "connection_limit" if streaming else "model_capacity",
+            f"model concurrency limit reached ({limit})",
+            429,
+        )
+
+
+async def _activate_model(model_id: str, streaming: bool) -> None:
+    siblings = [
+        backend
+        for sibling_id, backend in BACKENDS.items()
+        if _models_conflict(model_id, sibling_id)
+        and (backend.loaded() or isinstance(backend, WorkerBackend))
+    ]
+    if siblings:
+        # Keep the scheduler closed until every eviction finishes, even when
+        # one sibling fails or the caller disconnects during eviction.
+        eviction = asyncio.gather(
+            *(backend.unload() for backend in siblings), return_exceptions=True
+        )
+        with CancelScope(shield=True):
+            try:
+                outcomes = await asyncio.shield(eviction)
+            except asyncio.CancelledError:
+                await eviction
+                raise
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException):
+                raise outcome
+    _active_requests[model_id] = _active_request_count(model_id) + 1
+    if streaming:
+        _active_streams[model_id] = _active_stream_count(model_id) + 1
+
+
 async def _reserve_model(model_id: str, *, streaming: bool = False) -> None:
     async with _model_lock:
-        if streaming and _active_stream_count() >= config.STREAM_MAX_CONNECTIONS:
+        _check_capacity(model_id, streaming)
+        await _activate_model(model_id, streaming)
+
+
+async def _claim_model(model_id: str, kind: replicas.Kind, token: str) -> None:
+    async with _model_lock:
+        _purge_reservations()
+        slot = _reservations.get(token)
+        if slot is None or slot.model != model_id or slot.kind != kind:
             raise ModelAdmissionError(
-                "connection_limit",
-                "stream connection limit reached",
-                429,
+                "model_busy", "invalid or expired model reservation", 409
             )
-        if any(
-            count > 0 and _models_conflict(model_id, sibling_id)
-            for sibling_id, count in _active_requests.items()
-        ):
-            raise ModelAdmissionError(
-                "model_busy",
-                "another model has active inference requests",
-                409,
-            )
-        limit = int(REGISTRY[model_id]["max_concurrency"])
-        if _active_request_count(model_id) >= limit:
-            raise ModelAdmissionError(
-                "connection_limit" if streaming else "model_capacity",
-                f"model concurrency limit reached ({limit})",
-                429,
-            )
-        siblings = [
-            backend
-            for sibling_id, backend in BACKENDS.items()
-            if _models_conflict(model_id, sibling_id)
-            and (backend.loaded() or isinstance(backend, WorkerBackend))
-        ]
-        if siblings:
-            await asyncio.gather(
-                *(backend.unload() for backend in siblings),
-                return_exceptions=False,
-            )
-        _active_requests[model_id] = _active_request_count(model_id) + 1
-        if streaming:
-            _active_streams[model_id] = _active_stream_count(model_id) + 1
+        del _reservations[token]
+        await _activate_model(model_id, kind == "stream")
+
+
+async def _admit(model_id: str, kind: replicas.Kind, token: str | None) -> None:
+    if token is not None:
+        await _claim_model(model_id, kind, token)
+    elif kind == "stream":
+        await _reserve_model(model_id, streaming=True)
+    else:
+        await _reserve_model(model_id)
 
 
 async def _release_model(model_id: str, *, streaming: bool = False) -> None:
-    async with _model_lock:
-        request_remaining = _active_request_count(model_id) - 1
-        if request_remaining > 0:
-            _active_requests[model_id] = request_remaining
-        else:
-            _active_requests.pop(model_id, None)
-        if not streaming:
-            return
-        stream_remaining = _active_stream_count(model_id) - 1
-        if stream_remaining > 0:
-            _active_streams[model_id] = stream_remaining
-        else:
-            _active_streams.pop(model_id, None)
+    with CancelScope(shield=True):
+        async with _model_lock:
+            requests = _active_request_count(model_id)
+            if requests > 1:
+                _active_requests[model_id] = requests - 1
+            else:
+                _active_requests.pop(model_id, None)
+            if not streaming:
+                return
+            streams = _active_stream_count(model_id)
+            if streams > 1:
+                _active_streams[model_id] = streams - 1
+            else:
+                _active_streams.pop(model_id, None)
+
+
+def _check_cluster_token(token: str | None) -> None:
+    if not config.CLUSTER_TOKEN:
+        raise HTTPException(404, "replica routing is disabled")
+    if token is None or not hmac.compare_digest(
+        token.encode(), config.CLUSTER_TOKEN.encode()
+    ):
+        raise HTTPException(403, "invalid cluster token")
+
+
+ClusterHeader = Annotated[
+    str | None, Header(alias=replicas.CLUSTER_HEADER, include_in_schema=False)
+]
+ReservationHeader = Annotated[
+    str | None, Header(alias=replicas.RESERVATION_HEADER, include_in_schema=False)
+]
+StagedInputHeader = Annotated[
+    str | None, Header(alias=replicas.STAGED_INPUT_HEADER, include_in_schema=False)
+]
+
+
+class ReservationRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=256)
+    kind: replicas.Kind
 
 
 async def _idle_sweeper() -> None:
@@ -257,7 +337,14 @@ async def _idle_sweeper() -> None:
                 )
                 try:
                     async with _model_lock:
-                        if _active_request_count(model_id):
+                        _purge_reservations()
+                        idle = backend.last_used_secs_ago()
+                        if (
+                            idle is None
+                            or idle < ttl
+                            or _active_request_count(model_id)
+                            or any(r.model == model_id for r in _reservations.values())
+                        ):
                             continue
                         await backend.unload()
                 except Exception:  # noqa: BLE001
@@ -281,6 +368,10 @@ MCP_SERVER: Any = None
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     files_mod.ensure_base(config.FILES_DIR)
+    if config.REPLICA_SHARED_DATA:
+        config.REPLICA_INPUTS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if config.REPLICA_INPUTS_DIR.is_symlink():
+            raise ValueError("replica inputs directory must not be a symlink")
     log.info(
         "talkies starting: device=%s models=%s ttl=%.0fs files_dir=%s auth=%s",
         DEVICE,
@@ -458,21 +549,124 @@ def list_voices() -> dict[str, Any]:
         "includes models that can load on demand."
     ),
 )
-def list_loaded() -> dict[str, Any]:
-    return {
-        "models": [
-            {
-                "id": mid,
-                "repo": BACKENDS[mid].repo,
-                "loaded": BACKENDS[mid].loaded(),
-                "idle_seconds": BACKENDS[mid].last_used_secs_ago(),
-                "active_requests": _active_request_count(mid),
-                "max_concurrency": REGISTRY[mid]["max_concurrency"],
-            }
-            for mid in BACKENDS.keys()
-            if BACKENDS[mid].loaded()
-        ]
-    }
+async def list_loaded() -> replicas.ProcessStatus:
+    local = await _local_status()
+    peers = await asyncio.gather(
+        *(
+            replicas.peer_status(replica_id, origin)
+            for replica_id, origin in config.REPLICAS.items()
+        )
+    )
+    instances = [local, *peers]
+    return replicas.ProcessStatus(
+        models=[model for instance in instances for model in instance.models],
+        instances=instances,
+    )
+
+
+async def _local_status() -> replicas.InstanceStatus:
+    async with _model_lock:
+        _purge_reservations()
+        models = []
+        for mid, backend in BACKENDS.items():
+            loaded = backend.loaded()
+            active = _active_request_count(mid)
+            reserved = sum(r.model == mid for r in _reservations.values())
+            if not (loaded or active or reserved):
+                continue
+            executor = REGISTRY[mid].get("executor", "whisper")
+            device = DEVICE
+            if executor in {
+                "vosk",
+                "tinyasr",
+                "piper",
+                "leokani",
+                "sanotts",
+                "outetts",
+            }:
+                device = "cpu"
+            elif executor == "parakeet_cpp":
+                device = "auto"
+            status: Literal["running", "loading", "reserved", "idle"]
+            if active:
+                status = "running" if loaded else "loading"
+            elif reserved:
+                status = "reserved"
+            else:
+                status = "idle"
+            models.append(
+                replicas.ModelStatus(
+                    id=mid,
+                    repo=backend.repo,
+                    replica_id=config.INSTANCE_ID,
+                    device=device,
+                    status=status,
+                    loaded=loaded,
+                    idle_seconds=backend.last_used_secs_ago(),
+                    active_requests=active,
+                    active_streams=_active_stream_count(mid),
+                    pending_reservations=reserved,
+                    max_concurrency=REGISTRY[mid]["max_concurrency"],
+                )
+            )
+    return replicas.InstanceStatus(
+        replica_id=config.INSTANCE_ID,
+        reachable=True,
+        device=DEVICE,
+        models=models,
+        gpus=await replicas.gpu_status() if DEVICE.startswith("cuda") else [],
+    )
+
+
+@app.get(replicas.ROOT + "/status", include_in_schema=False)
+async def replica_status(
+    cluster_token: ClusterHeader = None,
+) -> replicas.InstanceStatus:
+    _check_cluster_token(cluster_token)
+    return await _local_status()
+
+
+@app.post(replicas.ROOT + "/reservations", status_code=201, include_in_schema=False)
+async def reserve_replica(
+    body: ReservationRequest, cluster_token: ClusterHeader = None
+) -> dict[str, Any]:
+    _check_cluster_token(cluster_token)
+    backend = BACKENDS.get(body.model)
+    streaming = body.kind == "stream"
+    if backend is None or (
+        body.kind == "speech"
+        and not is_tts_backend(backend)
+        or body.kind == "transcription"
+        and not is_asr_backend(backend)
+        or streaming
+        and (
+            not REGISTRY[body.model].get("streaming", True)
+            or not is_streaming_asr_backend(backend)
+        )
+    ):
+        raise HTTPException(404, "requested model or operation is not supported")
+    async with _model_lock:
+        try:
+            _check_capacity(body.model, streaming)
+        except ModelAdmissionError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+        token = secrets.token_urlsafe(24)
+        _reservations[token] = replicas.Reservation(
+            body.model, body.kind, time.monotonic() + config.RESERVATION_TTL_SECONDS
+        )
+    return {"replica_id": config.INSTANCE_ID, "reservation": token}
+
+
+@app.delete(replicas.ROOT + "/reservations", status_code=204, include_in_schema=False)
+async def cancel_replica(
+    cluster_token: ClusterHeader = None, reservation: ReservationHeader = None
+) -> Response:
+    _check_cluster_token(cluster_token)
+    async with _model_lock:
+        _purge_reservations()
+        if reservation is not None:
+            _reservations.pop(reservation, None)
+    return Response(status_code=204)
 
 
 async def _send_stream_error(
@@ -589,7 +783,25 @@ async def transcribe_stream(websocket: WebSocket) -> None:
             )
             return
 
-        await _reserve_model(stream_config.model, streaming=True)
+        reservation = websocket.headers.get(replicas.RESERVATION_HEADER)
+        if reservation is not None:
+            try:
+                _check_cluster_token(websocket.headers.get(replicas.CLUSTER_HEADER))
+            except HTTPException:
+                await _send_stream_error(
+                    websocket, "server_error", "replica authorization failed", 4401
+                )
+                return
+        try:
+            await _admit(stream_config.model, "stream", reservation)
+        except ModelAdmissionError:
+            if reservation is not None:
+                raise
+            async with replicas.remote_slot(stream_config.model, "stream") as slot:
+                if slot is None:
+                    raise
+                await replicas.relay(websocket, slot, json.dumps(start_message))
+                return
         reserved = True
         await _ensure_weights(stream_config.model)
         session = await _start_streaming_backend(backend, stream_config)
@@ -729,13 +941,29 @@ async def transcribe_stream(websocket: WebSocket) -> None:
         "inference requests cannot be unloaded."
     ),
 )
-async def unload_one(model_id: str) -> JSONResponse:
+async def unload_one(
+    model_id: str,
+    replica_id: str | None = None,
+    cluster_token: ClusterHeader = None,
+) -> Response:
     decoded = unquote(model_id)
+    if cluster_token is not None:
+        _check_cluster_token(cluster_token)
+        if replica_id != config.INSTANCE_ID:
+            raise HTTPException(404, "replica identity mismatch")
+    if replica_id is not None and replica_id != config.INSTANCE_ID:
+        origin = config.REPLICAS.get(replica_id)
+        if origin is None:
+            raise HTTPException(404, "unknown replica ID")
+        return await replicas.peer_unload(origin, decoded, replica_id)
     backend = BACKENDS.get(decoded)
     if backend is None:
         return JSONResponse({"detail": f"unknown model {decoded!r}"}, status_code=404)
     async with _model_lock:
-        if _active_request_count(decoded):
+        _purge_reservations()
+        if _active_request_count(decoded) or any(
+            r.model == decoded for r in _reservations.values()
+        ):
             return JSONResponse(
                 {"detail": "model has active inference requests"},
                 status_code=409,
@@ -766,7 +994,8 @@ class UnloadResult(BaseModel):
 )
 async def unload_all() -> UnloadResult:
     async with _model_lock:
-        if _active_request_count():
+        _purge_reservations()
+        if _active_request_count() or _reservations:
             raise HTTPException(
                 status_code=409,
                 detail="models have active inference requests",
@@ -993,7 +1222,13 @@ def speech_config(model_id: str) -> dict[str, Any]:
         }
     },
 )
-async def speech(body: SpeechRequest) -> Response:
+async def speech(
+    body: SpeechRequest,
+    cluster_token: ClusterHeader = None,
+    reservation: ReservationHeader = None,
+) -> Response:
+    if reservation is not None:
+        _check_cluster_token(cluster_token)
     model = body.model
     if log.isEnabledFor(logging.DEBUG):
         # Full request body — DEBUG only, PII-bearing (input text +
@@ -1048,24 +1283,6 @@ async def speech(body: SpeechRequest) -> Response:
     if not body.input.strip():
         raise HTTPException(status_code=400, detail="input text is empty")
 
-    await _ensure_weights(model)
-    try:
-        default_voice = backend.default_voice()
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    voice = body.voice or default_voice
-    catalog = backend.voices()
-    if voice not in catalog:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"unknown voice {voice!r} for model {model!r}; "
-                f"{len(catalog)} voice(s) available — call GET /v1/audio/voices "
-                "to list them"
-            ),
-        )
-
     speed = body.speed if body.speed is not None else 1.0
 
     # PCM streaming path — only when the backend natively supports it
@@ -1092,12 +1309,39 @@ async def speech(body: SpeechRequest) -> Response:
     sampling.update(extra)
 
     try:
-        await _reserve_model(model)
+        await _admit(model, "speech", reservation)
     except ModelAdmissionError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail=exc.detail,
-        ) from exc
+        if reservation is None:
+            slot = await replicas.reserve_remote(model, "speech")
+            if slot is not None:
+                try:
+                    return await replicas.speech(slot, body.model_dump())
+                except BaseException:
+                    await replicas.cancel_remote(slot)
+                    raise
+        raise HTTPException(exc.status_code, exc.detail) from exc
+
+    try:
+        await _ensure_weights(model)
+        try:
+            default_voice = backend.default_voice()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        voice = body.voice or default_voice
+        catalog = backend.voices()
+        if voice not in catalog:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"unknown voice {voice!r} for model {model!r}; "
+                    f"{len(catalog)} voice(s) available — call GET /v1/audio/voices "
+                    "to list them"
+                ),
+            )
+    except BaseException:
+        await _release_model(model)
+        raise
 
     if fmt == "pcm" and hasattr(backend, "synthesize_stream"):
         chunk_size = config.QWEN3_STREAM_CHUNK_SIZE
@@ -1243,7 +1487,18 @@ async def transcribe(
     diarization: str | None = Form(
         default=None, description="Set true to transcribe stereo channels separately."
     ),
+    cluster_token: ClusterHeader = None,
+    reservation: ReservationHeader = None,
+    staged_input: StagedInputHeader = None,
 ) -> Any:
+    if reservation is not None:
+        _check_cluster_token(cluster_token)
+    if staged_input is not None and (
+        reservation is None or not config.REPLICA_SHARED_DATA
+    ):
+        raise HTTPException(
+            400, "shared input requires a replica reservation and shared data"
+        )
     if log.isEnabledFor(logging.DEBUG):
         log.debug(
             "asr request",
@@ -1264,7 +1519,7 @@ async def transcribe(
 
     has_upload = file is not None and (file.filename or "") != ""
     has_path = file_path is not None and file_path.strip() != ""
-    if has_upload == has_path:
+    if sum((has_upload, has_path, staged_input is not None)) != 1:
         raise HTTPException(
             status_code=400,
             detail="must specify exactly one of `file` (multipart upload) "
@@ -1284,9 +1539,11 @@ async def transcribe(
 
     do_diarize = _parse_diarization(diarization)
 
+    raw: bytes | None = None
+    original_name = file_path or ""
     if has_upload:
         assert file is not None  # for type checkers; has_upload guarantees this
-        raw = await file.read()
+        raw = await file.read(config.MAX_UPLOAD_BYTES + 1)
         if len(raw) > config.MAX_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
@@ -1296,14 +1553,6 @@ async def transcribe(
                 ),
             )
         original_name = file.filename or "audio"
-    else:
-        assert file_path is not None
-        try:
-            raw, original_name = await load_audio_from_path(file_path)
-        except FileNotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except (downloads_mod.DownloadError, files_mod.FilePathError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
         payload = await run_transcription_pipeline(
@@ -1314,7 +1563,14 @@ async def transcribe(
             response_format=response_format,
             do_diarize=do_diarize,
             granularities=timestamp_granularities,
+            source_path=None if has_upload else file_path,
+            reservation=reservation,
+            staged_input=staged_input,
         )
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (downloads_mod.DownloadError, files_mod.FilePathError) as exc:
+        raise HTTPException(400, str(exc)) from exc
     except KeyError as exc:
         # Race: model went away between the 404 check above and the
         # pipeline's own check (config reload, etc.). Map to 404.
@@ -1336,7 +1592,7 @@ async def transcribe(
                 "resp_model": model,
                 "resp_format": fmt,
                 "resp_source": original_name,
-                "resp_bytes": len(raw),
+                "resp_bytes": len(raw) if raw is not None else None,
                 "transcript": transcript,
             },
         )
@@ -1345,25 +1601,50 @@ async def transcribe(
 
 async def run_transcription_pipeline(
     *,
-    raw: bytes,
+    raw: bytes | None,
     original_name: str,
     model: str,
     language: str | None,
     response_format: str,
     do_diarize: bool,
     granularities: list[str] | None = None,
+    source_path: str | None = None,
+    reservation: str | None = None,
+    staged_input: str | None = None,
 ) -> str | dict[str, Any]:
     """Admit and run one HTTP or MCP transcription request."""
     if model not in BACKENDS:
         raise KeyError(model)
     try:
-        await _reserve_model(model)
+        await _admit(model, "transcription", reservation)
     except ModelAdmissionError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail=exc.detail,
-        ) from exc
+        if reservation is None:
+            async with replicas.remote_slot(model, "transcription") as slot:
+                if slot is not None:
+                    fields = {
+                        "model": model,
+                        "language": language,
+                        "response_format": response_format,
+                        "diarization": str(do_diarize).lower(),
+                        "file_path": source_path,
+                    }
+                    return await replicas.transcribe(
+                        slot, fields, raw, original_name, granularities or []
+                    )
+        raise HTTPException(exc.status_code, exc.detail) from exc
     try:
+        if staged_input is not None:
+            path = files_mod.resolve_under(
+                config.REPLICA_INPUTS_DIR, files_mod.sanitize_path(staged_input)
+            )
+            with path.open("rb") as stream:
+                raw = await asyncio.to_thread(stream.read, config.MAX_UPLOAD_BYTES + 1)
+            if len(raw) > config.MAX_UPLOAD_BYTES:
+                raise HTTPException(413, "shared input exceeds the upload limit")
+            original_name = path.name
+        elif raw is None:
+            assert source_path is not None
+            raw, original_name = await load_audio_from_path(source_path)
         await _ensure_weights(model)
         return await _run_reserved_transcription_pipeline(
             raw=raw,
@@ -1847,7 +2128,6 @@ MCP_SERVER = build_mcp_server(
     backends=BACKENDS,
     registry=REGISTRY,
     transcribe_runner=run_transcription_pipeline,
-    audio_loader=load_audio_from_path,
 )
 app.mount("/v1/mcp", MCP_SERVER.streamable_http_app())
 
@@ -1862,6 +2142,7 @@ def main() -> int:
         host="0.0.0.0",
         port=8000,
         log_config=None,
+        workers=1 if config.CLUSTER_TOKEN else None,
         ws_max_size=max(
             config.STREAM_MAX_FRAME_BYTES,
             MAX_CONTROL_MESSAGE_BYTES,

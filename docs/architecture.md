@@ -95,3 +95,10 @@ The source modules behind these boundaries are
 [`src/talkies/downloads.py`](https://github.com/psyb0t/docker-talkies/blob/main/src/talkies/downloads.py), and
 [`src/talkies/auth.py`](https://github.com/psyb0t/docker-talkies/blob/main/src/talkies/auth.py). Deployment considerations are
 in [Operations and security](operations.md).
+
+## Replica admission
+
+The master checks its own scheduler before selecting a replica. A replica's
+scheduler counts pending reservations and active inference under the same
+lock. Claiming a reservation consumes it and activates inference under that
+lock. Expired and canceled reservations cannot activate work.

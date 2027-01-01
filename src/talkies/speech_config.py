@@ -57,10 +57,13 @@ class DiaOptions(SamplingOptions):
 
 
 class VibeVoiceOptions(SpeechOptions):
-    speaker_voices: Annotated[
-        list[Annotated[str, Field(min_length=1, max_length=256)]],
-        Field(min_length=1, max_length=4),
-    ] | None = None
+    speaker_voices: (
+        Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=256)]],
+            Field(min_length=1, max_length=4),
+        ]
+        | None
+    ) = None
     guidance_scale: Annotated[FiniteFloat, Field(ge=1, le=10)] | None = None
     num_diffusion_steps: Annotated[int, Field(ge=1, le=50)] | None = None
     max_new_tokens: Annotated[int, Field(ge=1, le=16384)] | None = None

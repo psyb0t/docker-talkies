@@ -64,7 +64,7 @@ For Docker Compose with a private Tailscale or Headscale sidecar, see
 | `GET /v1/audio/voices` | Per-model voice catalog with origin tags | [Models](https://psyb0t.github.io/docker-talkies/models/#bundled-tts-models) |
 | `GET /v1/audio/speech/config/{model_id}` | Schema for model-specific speech settings | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#speech) |
 | `GET/PUT/DELETE /v1/files/*` | Server-side file staging | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#file-staging) |
-| `/api/ps`, `/unload` | Model inspection and eviction | [Operations](https://psyb0t.github.io/docker-talkies/operations/#model-lifecycle) |
+| `/api/ps`, `/unload` | Per-instance model and GPU status, plus targeted eviction | [Operations](https://psyb0t.github.io/docker-talkies/operations/#model-lifecycle) |
 | `/v1/mcp` | Streamable HTTP MCP with ASR/file tools | [HTTP API](https://psyb0t.github.io/docker-talkies/api/#mcp) |
 | `GET /healthz` | Liveness probe; the only unauthenticated route | [Operations](https://psyb0t.github.io/docker-talkies/operations/#network-exposure) |
 

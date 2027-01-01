@@ -32,7 +32,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import HTTPException
 from mcp.server.fastmcp import FastMCP
 
-from . import config
+from . import config, downloads
 from . import files as files_mod
 
 _log = logging.getLogger("talkies.mcp")
@@ -41,16 +41,12 @@ _log = logging.getLogger("talkies.mcp")
 TranscribeRunner = Callable[..., Awaitable[Any]]
 """``run_transcription_pipeline`` from server.py, injected to dodge circularity."""
 
-AudioLoader = Callable[[str], Awaitable[tuple[bytes, str]]]
-"""``load_audio_from_path`` from server.py, injected for the same reason."""
-
 
 def build_mcp_server(
     *,
     backends: dict[str, Any],
     registry: dict[str, dict[str, Any]],
     transcribe_runner: TranscribeRunner,
-    audio_loader: AudioLoader,
 ) -> FastMCP:
     """Construct the FastMCP server with all tools wired up.
 
@@ -130,20 +126,10 @@ def build_mcp_server(
             ``text`` / ``srt`` / ``vtt``: the raw text / subtitle stream.
         """
         try:
-            raw, original_name = await audio_loader(file_path)
-        except FileNotFoundError as exc:
-            raise ValueError(str(exc)) from exc
-        except Exception as exc:
-            # downloads_mod.DownloadError / files_mod.FilePathError both
-            # land here. We can't import them at module-load without
-            # tightening the dependency surface further, but ValueError
-            # is what FastMCP serialises to a tool-error response anyway.
-            raise ValueError(str(exc)) from exc
-
-        try:
             payload = await transcribe_runner(
-                raw=raw,
-                original_name=original_name,
+                raw=None,
+                original_name=file_path,
+                source_path=file_path,
                 model=model,
                 language=language,
                 response_format=response_format,
@@ -155,6 +141,12 @@ def build_mcp_server(
                 f"unknown model {exc.args[0]!r}; configured: "
                 f"{list(backends.keys())}"
             ) from exc
+        except (
+            FileNotFoundError,
+            files_mod.FilePathError,
+            downloads.DownloadError,
+        ) as exc:
+            raise ValueError(str(exc)) from exc
         except HTTPException as exc:
             raise ValueError(str(exc.detail)) from exc
 

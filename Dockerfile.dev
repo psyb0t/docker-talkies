@@ -36,6 +36,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         pytest \
         fastapi==0.136.1 \
         httpx==0.28.1 \
+        websockets==16.1.1 \
         uvicorn==0.47.0 \
         pydantic==2.13.4 \
         python-multipart==0.0.20 \

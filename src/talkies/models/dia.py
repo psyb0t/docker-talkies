@@ -79,9 +79,13 @@ class DiaBackend(CustomReferenceVoices):
             _DAC_REPO, revision=_DAC_REVISION, local_files_only=True
         ).eval()
         processor = DiaProcessor(feature_extractor, tokenizer, codec)
-        model = DiaForConditionalGeneration.from_pretrained(
-            path, local_files_only=True, dtype=torch.bfloat16
-        ).to(self._device).eval()
+        model = (
+            DiaForConditionalGeneration.from_pretrained(
+                path, local_files_only=True, dtype=torch.bfloat16
+            )
+            .to(self._device)
+            .eval()
+        )
         return model, processor
 
     async def synthesize(
