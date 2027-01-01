@@ -1,0 +1,8 @@
+services:
+  talkies:
+    volumes:
+      - type: bind
+        source: ${TALKIES_HOST_DATA_DIR:?Set the absolute path to the Talkies data directory}
+        target: /data
+        bind:
+          create_host_path: false

@@ -4,6 +4,17 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.25.0. 2027-01-01
+
+Run Talkies on a tailnet with optional shared storage.
+
+### Added
+
+- Add standalone CPU and CUDA Compose configurations with an optional
+  Tailscale or Headscale sidecar, persistent state, and no published host ports.
+- Share weights, uploads and voices using an existing data directory. On
+  Samba clients, wait for the mount before starting Talkies.
+
 ## v0.24.1. 2026-12-30
 
 Remove Nemotron's language tags from file transcripts with more than one

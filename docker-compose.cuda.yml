@@ -1,0 +1,12 @@
+services:
+  talkies:
+    image: ${TALKIES_IMAGE:-psyb0t/talkies:latest-cuda}
+    deploy:
+      resources:
+        limits:
+          memory: ${TALKIES_MEM_LIMIT:-12g}
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -49,7 +49,7 @@ client -> BearerAuthMiddleware -> route
 - Framework: FastAPI and uvicorn, pydantic, the `mcp` SDK (FastMCP), httpx.
 - ML runtimes: PyTorch with NeMo (`nemo_toolkit[asr]`), faster-whisper (CTranslate2), silero-vad, kokoro, ONNX Runtime, sherpa-onnx, vosk, transformers, faster-qwen3-tts and chatterbox-tts (CUDA image only), parakeet.cpp and TinyASR loaded through ctypes. ffmpeg for audio conversion and encoding, espeak-ng for Kokoro G2P.
 - Packaging: hatchling; light dependencies in `uv.lock`, the heavy ML stack in hash-locked `requirements-heavy-cpu.txt` and `requirements-heavy-cuda.txt`, Chatterbox wheels in `requirements-chatterbox.txt`.
-- Deploy: Docker images `psyb0t/talkies:<tag>` (CPU, `Dockerfile`) and `psyb0t/talkies:<tag>-cuda` (`Dockerfile.cuda`), both `linux/amd64`, built and pushed by `.github/workflows/pipeline.yml`. No compose file ships.
+- Deploy: Docker images `psyb0t/talkies:<tag>` (CPU, `Dockerfile`) and `psyb0t/talkies:<tag>-cuda` (`Dockerfile.cuda`), both `linux/amd64`, built and pushed by `.github/workflows/pipeline.yml`. `docker-compose.yml` runs CPU Talkies. The CUDA and Tailscale overlays select GPU support and tailnet ingress independently.
 - CI: GitHub Actions through `psyb0t/reusable-github-workflows` at `@master`.
 
 ## Layout

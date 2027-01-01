@@ -50,6 +50,9 @@ loopback port mapping keeps the service local; see
 [Getting started](https://psyb0t.github.io/docker-talkies/getting-started/)
 for first boot and authentication.
 
+For Docker Compose with a private Tailscale or Headscale sidecar, see
+[Run on a tailnet](https://psyb0t.github.io/docker-talkies/operations/#run-on-a-tailnet).
+
 ## What it provides
 
 | Surface | Purpose | Reference |

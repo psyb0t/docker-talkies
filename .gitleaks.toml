@@ -15,6 +15,7 @@ useDefault = true
 [[allowlists]]
 description = "Gitignored caches, local audit state, and vendored research clones"
 paths = [
+  '''(^|/)\.tailscale(?:/|$)''',
   '''(^|/)\.e2e-cache(?:/|$)''',
   '''(^|/)\.research_files(?:/|$)''',
   '''(^|/)index-tts(?:/|$)''',

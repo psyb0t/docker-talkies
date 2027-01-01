@@ -1,0 +1,44 @@
+services:
+  talkies:
+    image: ${TALKIES_IMAGE:-psyb0t/talkies:latest}
+    restart: ${TALKIES_RESTART_POLICY:-unless-stopped}
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    deploy:
+      resources:
+        limits:
+          cpus: '${TALKIES_CPUS:-4}'
+          memory: ${TALKIES_MEM_LIMIT:-8g}
+          pids: ${TALKIES_PIDS_LIMIT:-512}
+    env_file:
+      - path: ${TALKIES_ENV_FILE:-./talkies.env}
+        required: false
+    environment:
+      TALKIES_AUTH_TOKEN: ${TALKIES_AUTH_TOKEN:-}
+      TALKIES_DATA_DIR: /data
+      HF_HOME: /data/hf
+      XDG_CACHE_HOME: /data/cache
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=${TALKIES_TMPFS_SIZE:-2g}
+    volumes:
+      - ${TALKIES_DATA_VOLUME:-talkies-data}:/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  talkies-data:
+
+networks:
+  backend:

@@ -12,6 +12,8 @@
 .envrc
 .direnv
 .git-credentials
+.tailscale/
+*.local.json
 secrets
 credentials.json
 *.pem

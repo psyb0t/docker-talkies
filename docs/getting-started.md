@@ -57,6 +57,13 @@ The CPU image defaults `TALKIES_DEVICE=cpu` and CUDA image defaults it to
 `cuda`. Accepted values are `auto`, `cpu`, `cuda`, and `cuda:N`. A Qwen3
 backend refuses to load unless its selected device begins with `cuda`.
 
+## Use Docker Compose
+
+From the repository, `docker compose up -d` runs the CPU image with a
+persistent data volume. For CUDA, add `-f docker-compose.yml -f docker-compose.cuda.yml`
+before `up`. These configurations leave the API on the Docker network. For
+remote access, use the [Tailscale sidecar](operations.md#run-on-a-tailnet).
+
 ## Make a first request
 
 ```bash

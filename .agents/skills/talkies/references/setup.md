@@ -9,6 +9,9 @@
 - Additional disk for selected model weights; set `TALKIES_ENABLED_MODELS` to avoid downloading the full registry
 - ~4 GB RAM minimum (whisper-large-v3 needs the working set + overhead); 12 GB+ VRAM for the GPU-only models
 
+For a private Compose deployment with a Tailscale or Headscale sidecar, follow
+[Run on a tailnet](https://psyb0t.github.io/docker-talkies/operations/#run-on-a-tailnet).
+
 ## Quick Install
 
 ### CPU

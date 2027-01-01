@@ -1,0 +1,22 @@
+[Unit]
+Description=Talkies with data on a Samba share
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+RequiresMountsFor=/mnt/psysrv/share/talkies-data
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/talkies
+Environment=TALKIES_HOST_DATA_DIR=/mnt/psysrv/share/talkies-data
+Environment=TALKIES_RESTART_POLICY=no
+ExecStartPre=/usr/bin/test -d ${TALKIES_HOST_DATA_DIR}
+ExecStartPre=/usr/bin/findmnt --noheadings --types cifs --target ${TALKIES_HOST_DATA_DIR}
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.shared-data.yml -f docker-compose.tailscale.yml up --abort-on-container-exit --exit-code-from talkies
+ExecStop=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.shared-data.yml -f docker-compose.tailscale.yml stop
+Restart=always
+RestartSec=15s
+TimeoutStopSec=90s
+
+[Install]
+WantedBy=multi-user.target

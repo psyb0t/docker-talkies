@@ -1,0 +1,16 @@
+{
+  "TCP": {
+    "80": {
+      "HTTP": true
+    }
+  },
+  "Web": {
+    "talkies-node.example.ts.net:80": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://talkies:8000"
+        }
+      }
+    }
+  }
+}

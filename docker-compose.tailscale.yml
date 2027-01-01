@@ -1,0 +1,62 @@
+services:
+  talkies:
+    environment:
+      TALKIES_AUTH_TOKEN: ${TALKIES_AUTH_TOKEN:?Set a Talkies bearer token in .env}
+
+  tailscale:
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+    user: "1000:1000"
+    restart: ${TALKIES_RESTART_POLICY:-unless-stopped}
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256m
+          pids: 128
+    environment:
+      HOME: /tmp
+      TS_HOSTNAME: ${TS_HOSTNAME:?Set a tailnet hostname in .env}
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=1000,gid=1000
+      - /var/run:rw,noexec,nosuid,nodev,size=8m,uid=1000,gid=1000
+    volumes:
+      - type: bind
+        source: ${TS_STATE_PATH:-./.tailscale}
+        target: /var/lib/tailscale
+        bind:
+          create_host_path: false
+    configs:
+      - source: tailscale_serve
+        target: /config/serve.json
+    networks: [backend]
+    depends_on:
+      talkies:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/readyz"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+configs:
+  tailscale_serve:
+    file: ${TS_SERVE_CONFIG_FILE:-./tailscale-serve.local.json}

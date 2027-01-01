@@ -60,6 +60,89 @@ one instance. Each uses its own worker, so size RAM or VRAM for the combined
 load, and account for CPU contention when setting per-model limits. Once the
 listed models are idle, an unlisted request can evict them and run alone.
 
+## Run on a tailnet
+
+Use `docker-compose.tailscale.yml` with the base Compose file. The sidecar
+serves HTTP on tailnet port 80 and forwards to Talkies on port 8000. It uses
+userspace networking and leaves host ports unpublished. Tailnet access policy
+controls who can reach the node, and Talkies checks the bearer token.
+
+Set these values in an ignored `.env` file:
+
+```dotenv
+TS_HOSTNAME=talkies-node
+TALKIES_AUTH_TOKEN=
+TS_AUTHKEY=
+```
+
+Set `TALKIES_AUTH_TOKEN` to a private bearer token. For the first start,
+put a non-ephemeral enrollment key in `TS_AUTHKEY`. On Headscale, set
+`TS_EXTRA_ARGS=--login-server=https://headscale.example.com` to the actual
+control URL. Use a distinct hostname per host. The sidecar reuses its saved
+identity, so you can remove the enrollment key from `.env` after registration.
+
+For a small CPU deployment, put `TALKIES_ENABLED_MODELS=kokoro-82m` in
+`talkies.env` before the first start. Add the models you need later.
+
+Copy `tailscale-serve.example.json` to `tailscale-serve.local.json` and
+replace `talkies-node.example.ts.net` with the full MagicDNS name of the
+node. Set `TS_SERVE_CONFIG_FILE` if you keep the file elsewhere.
+
+Create `.tailscale` with mode 700 and ownership by UID 1000 before starting
+the stack. Keep it when updating or restarting the containers.
+
+```bash
+install -d -m 700 .tailscale
+docker compose -f docker-compose.yml -f docker-compose.tailscale.yml up -d
+```
+
+For GPU use, add `-f docker-compose.cuda.yml` between the two Compose files.
+Put runtime settings such as `TALKIES_ENABLED_MODELS` in the ignored
+`talkies.env` file. The default `talkies-data` volume stores weights,
+uploads and custom voices. To reuse an existing data directory, use the shared
+data overlay described below.
+
+From a client on the tailnet, check the service:
+
+```bash
+curl -fsS http://talkies-node.example.ts.net/healthz
+```
+
+The same origin serves HTTP, WebSocket, and MCP requests. When using Aigate,
+set its `TALKIES_URL` or `TALKIES_CUDA_URL` to that origin and configure
+the same bearer token.
+
+## Share data between hosts
+
+Add `-f docker-compose.shared-data.yml` to the Compose command on each host
+and set `TALKIES_HOST_DATA_DIR` to the existing absolute path on that host.
+The storage host uses its local directory. Other hosts use the same directory
+through their Samba mount. The overlay binds it at `/data` and fails if the
+directory is missing. Ensure UID 1000 can write on both hosts. Keep each
+node's deployment settings and `.tailscale` state on its own local disk.
+
+On Samba clients, reserve startup for systemd. Copy
+`deploy/talkies-mounted.service.example` to
+`/etc/systemd/system/talkies-mounted.service`. Set `WorkingDirectory` to your
+deployment directory and set both `RequiresMountsFor` and
+`TALKIES_HOST_DATA_DIR` to the real data path. For CUDA, add
+`-f docker-compose.cuda.yml` after the base file in both Compose commands.
+Use a systemd-managed CIFS mount or automount, then run:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now talkies-mounted.service
+```
+
+The service waits for the mount and checks that the data path is on CIFS.
+Systemd restarts the stack. `TALKIES_RESTART_POLICY=no` keeps Docker from
+starting either container independently before Samba is ready. Let systemd
+recreate any existing containers with this policy.
+
+A shared data directory exposes staged files and voices to both instances.
+Warm the required model weights on one host before starting the other so they
+avoid downloading the same files at the same time.
+
 ## Logs and runtime
 
 `TALKIES_DATA_DIR` contains model snapshots, uploads, URL cache entries, and

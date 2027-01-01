@@ -10,6 +10,10 @@ Talkies reads environment variables at server import. Invalid values fail
 startup. Durations accept seconds (`600`) or forms such as `90s`, `45m`, and
 `3h30m`; comma-separated variables trim whitespace and ignore empty items.
 
+For Docker Compose, put runtime settings in `talkies.env`. Set the shared
+bearer token in the Compose `.env` file. See [Run on a tailnet](operations.md#run-on-a-tailnet)
+for sidecar configuration and persisted state.
+
 ## Authentication, device, and data
 
 | Variable | Default | Meaning |

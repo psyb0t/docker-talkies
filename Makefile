@@ -39,7 +39,7 @@ DEV_RUN_TTY := docker run --rm -it \
         run run-cuda \
         test test-unit test-integration test-streaming test-streaming-custom test-streaming-tinyasr \
         test-streaming-custom-cuda \
-        lint format check clean docs \
+        lint format check clean docs audit-compose \
         pkg-lock pkg-upgrade pkg-add pkg-remove pkg-update \
         compile-heavy
 
@@ -168,6 +168,9 @@ format: dev-image ## Format python sources
 	$(DEV_RUN) black src
 
 check: lint test ## Lint + tests
+
+audit-compose: ## Check the standalone and tailnet Compose configurations
+	bash scripts/audit-compose.sh
 
 # -----------------------------------------------------------------------------
 # Documentation site: built host-side with the GitHub Pages Jekyll image.

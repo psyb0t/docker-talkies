@@ -79,6 +79,9 @@ profile.out
 *.rej
 *.log
 
+# Persisted identity for the optional Tailscale sidecar
+/.tailscale/
+
 # Local compose / Makefile overrides
 Makefile.local
 compose.override.yaml

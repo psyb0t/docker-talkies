@@ -18,6 +18,7 @@ runtime dependencies, so unit tests stub the ML backends.
 | `make dev-image` | Build the development image; the dev targets depend on it |
 | `make shell` | Open a shell in the development container |
 | `make check` | Lint and unit tests in the development image |
+| `make audit-compose` | Check the CPU and CUDA Compose configurations with the Tailscale and shared data overlays |
 | `make lint` | Run flake8 and mypy on `src` |
 | `make test-unit` | Run the offline unit tests (`make test` is the same) |
 | `make format` | Run isort and Black on `src` |
