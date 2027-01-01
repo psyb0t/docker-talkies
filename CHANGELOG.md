@@ -4,6 +4,14 @@ All notable changes per release. Versions follow [semver](https://semver.org)
 pre-1.0 conventions: minor bumps may include breaking changes (called out
 explicitly with **Breaking.**), patch bumps are docs / build / fixes only.
 
+## v0.25.1. 2027-01-01
+
+Synchronize the OpenAPI and Python client versions with the release.
+
+### Fixed
+
+- Match the API schema and generated Python package metadata to the server version.
+
 ## v0.25.0. 2027-01-01
 
 Run Talkies on a tailnet with optional shared storage.
